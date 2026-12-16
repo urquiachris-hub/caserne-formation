@@ -2,9 +2,9 @@
 .scroll-x { overflow-x: auto; }
 table.matrice th, table.matrice td { padding: 4px 6px; font-size: 13px; }
 table.matrice th.center, table.matrice td.center { text-align: center; min-height: 0; display: table-cell; margin: 0; }
-.cell { display: inline-block; min-width: 22px; border-radius: 4px; font-weight: 700; text-align: center; }
-.cell.ok { background: #e3f4e6; color: #1e7b34; }
-.cell.ko { background: #fbe9ea; color: #c0272d; }
+span.cell { display: inline-block; min-width: 22px; border-radius: 4px; font-weight: 700; text-align: center; }
+span.cell.ok { background: #e3f4e6; color: #1e7b34; }
+span.cell.ko { background: #fbe9ea; color: #c0272d; }
 .small-print { font-size: 13px; }
 .subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 16px; border-bottom: 2px solid #e5e8ef; }
 .subtabs a { padding: 8px 14px; text-decoration: none; color: #13235b; font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -2px; }
