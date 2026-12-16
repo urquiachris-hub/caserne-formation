@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Route, Routes, Navigate } from 'react-router-dom'
+import { Link, Route, Routes, Navigate, useLocation } from 'react-router-dom'
 import { supabase, isConfigured } from './supabase'
 import { AuthCtx, droits, ROLES } from './auth'
 import { LOGO } from './logo'
-import { CATEGORIES_DOC } from './lib'
+import Icon from './icons'
+import Accueil from './pages/Accueil'
 import Login from './pages/Login'
 import MesFMPA, { FmpaAgentRoute } from './pages/MesFMPA'
 import SuiviFMPA from './pages/SuiviFMPA'
@@ -21,7 +22,7 @@ import { Mensuelles } from './pages/Manoeuvres'
 export default function App() {
   const [session, setSession] = useState(undefined)
   const [acces, setAcces] = useState(null) // { role, personnelId }
-  const [menu, setMenu] = useState(false)
+  const loc = useLocation()
 
   useEffect(() => {
     if (!isConfigured) return
@@ -61,46 +62,28 @@ export default function App() {
 
   const d = droits(acces.role, acces.fiche)
   const ctx = { ...acces, d }
-  const fermer = () => setMenu(false)
+  const accueil = loc.pathname === '/'
+  const nomAffiche = acces.fiche ? `${acces.fiche.prenom} ${acces.fiche.nom?.toUpperCase()}` : session.user.email
+  const initiales = acces.fiche ? `${acces.fiche.prenom?.[0] ?? ''}${acces.fiche.nom?.[0] ?? ''}`.toUpperCase() : session.user.email[0].toUpperCase()
 
   return (
     <AuthCtx.Provider value={ctx}>
-      <div className="layout">
-        <aside className={`sidebar ${menu ? 'open' : ''}`}>
-          <div className="brand">
-            <img src={LOGO} alt="Ornano" className="brand-logo" />
-            <div className="brand-txt"><b>ORNANO</b><small>{acces.fiche ? `${acces.fiche.prenom} ${acces.fiche.nom?.toUpperCase()}` : 'Suivi formation'}</small></div>
-            <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menu">☰</button>
+      <div className="app">
+        <header className="topbar">
+          <Link to="/" className="topbar-marque" title="Accueil">
+            <img src={LOGO} alt="Ornano" />
+            <span><b>ORNANO</b><small>Formation</small></span>
+          </Link>
+          {!accueil && <Link to="/" className="topbar-retour"><Icon name="accueil" size={18} /> <span>Accueil</span></Link>}
+          <div className="topbar-user">
+            <span className="avatar">{initiales}</span>
+            <span className="topbar-nom"><b>{nomAffiche}</b><small>{ROLES[acces.role]}</small></span>
+            <button className="topbar-sortie" onClick={() => supabase.auth.signOut()} title="Déconnexion" aria-label="Déconnexion"><Icon name="sortie" size={18} /></button>
           </div>
-          <nav onClick={fermer}>
-            {Object.entries(CATEGORIES_DOC).map(([k, v]) => <NavLink key={k} to={`/d/${k}`}>{v}</NavLink>)}
-            <NavLink to="/mensuelle">Manœuvre mensuelle</NavLink>
-            <div className="nav-title">Ma formation</div>
-            {acces.personnelId && <NavLink to="/mes-fmpa">Mes FMPA</NavLink>}
-            <NavLink to="/planning">Planning</NavLink>
-            {d.suivre && <>
-              <div className="nav-title">Suivi de la formation</div>
-              <NavLink to="/suivi">Suivi des FMPA</NavLink>
-              {d.lireTout && <NavLink to="/matrice">Matrice des emplois</NavLink>}
-              {d.lireTout && <NavLink to="/personnel">Personnel</NavLink>}
-            </>}
-            {d.gererFormation && <>
-              <div className="nav-title">Paramétrage</div>
-              <NavLink to="/modules-fmpa">Modules FMPA</NavLink>
-              <NavLink to="/emplois">Emplois & qualifications</NavLink>
-              <NavLink to="/synchro">Synchronisation Drive</NavLink>
-            </>}
-            {acces.personnelId && <NavLink to="/mon-dossier">Mon dossier</NavLink>}
-          </nav>
-          <div className="sidebar-foot">
-            {acces.fiche ? <b className="user-name">{acces.fiche.grade ? `${acces.fiche.grade} ` : ''}{acces.fiche.prenom} {acces.fiche.nom?.toUpperCase()}</b> : null}
-            <small>{session.user.email}</small>
-            <span className="badge">{ROLES[acces.role]}</span>
-            <button className="ghost" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
-          </div>
-        </aside>
+        </header>
         <main className="content">
           <Routes>
+            <Route path="/" element={<Accueil />} />
             <Route path="/d/:dom" element={<Domaine />} />
             <Route path="/d/:dom/:onglet" element={<Domaine />} />
             <Route path="/mensuelle" element={<Mensuelles />} />
@@ -116,7 +99,7 @@ export default function App() {
             {d.gererFormation && <Route path="/modules-fmpa" element={<ModulesFMPA />} />}
             {d.gererFormation && <Route path="/emplois" element={<Emplois />} />}
             {d.gererFormation && <Route path="/synchro" element={<Synchro />} />}
-            <Route path="*" element={<Navigate to="/d/SUAP/referentiels" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>
