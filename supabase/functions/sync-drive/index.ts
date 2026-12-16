@@ -27,6 +27,18 @@ return d.toISOString().slice(0, 10)
 }
 return null
 }
+export function heureTxt(v: unknown): string | null {
+if (typeof v === 'number') { const m = Math.round((v % 1) * 1440); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
+const x = txt(v).match(/^(\d{1,2})[:hH](\d{2})?/)
+return x ? `${x[1].padStart(2, '0')}:${x[2] ?? '00'}` : null
+}
+export function parisIso(date: string, heure: string): string {
+const base = new Date(`${date}T${heure}:00Z`)
+const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', timeZoneName: 'shortOffset' }).formatToParts(base)
+const o = (f.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+1').match(/GMT([+-]\d+)?/)
+const h = o && o[1] ? Number(o[1]) : 0
+return new Date(base.getTime() - h * 3600000).toISOString()
+}
 export const norm = (s: string) => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const mots = (s: string) => norm(s).split(/[^a-z0-9]+/).filter(Boolean)
 export function categorieDossier(nom: string): string | null {
@@ -133,13 +145,13 @@ if (!r.ok) throw new Error(`Google ${r.status} : ${(await r.text()).slice(0, 200
 return r
 }
 async function lireTableau(jeton: string) {
-const onglets = ['Agents!A2:J', 'Emplois!A2:E', "'Compétences'!A2:D", 'FMPA!A2:G']
+const onglets = ['Agents!A2:J', 'Emplois!A2:E', "'Compétences'!A2:D", 'FMPA!A2:G', "'Manœuvres mensuelles'!A2:I"]
 const q = onglets.map((o) => `ranges=${encodeURIComponent(o)}`).join('&')
 const r = await google(jeton,
 `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values:batchGet?${q}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`)
 const j = await r.json()
-const [agents, emplois, competences, fmpa]: unknown[][][] = j.valueRanges.map((v: { values?: unknown[][] }) => v.values ?? [])
-return { agents, emplois, competences, fmpa }
+const [agents, emplois, competences, fmpa, mensuelles]: unknown[][][] = j.valueRanges.map((v: { values?: unknown[][] }) => v.values ?? [])
+return { agents, emplois, competences, fmpa, mensuelles }
 }
 type FichierDrive = { id: string; name: string; mimeType: string; modifiedTime: string }
 async function listerDossier(jeton: string, parent: string): Promise<FichierDrive[]> {
@@ -394,6 +406,48 @@ if (liens.length) await db.from('fmpa_module_emplois').insert(liens)
 nbMod++
 }
 resume.modules_fmpa = nbMod
+const { data: tousAgents } = await db.from('personnel').select('id, nom, prenom, matricule')
+const trouverAgent = (x: string) => {
+const n = norm(x).replace(/\s+/g, ' ').trim()
+if (!n) return null
+const parMat = (tousAgents ?? []).find((p) => p.matricule && norm(p.matricule) === n)
+if (parMat) return parMat.id
+const complets = (tousAgents ?? []).filter((p) => [`${norm(p.nom)} ${norm(p.prenom)}`, `${norm(p.prenom)} ${norm(p.nom)}`].includes(n))
+if (complets.length === 1) return complets[0].id
+const noms = (tousAgents ?? []).filter((p) => norm(p.nom) === n)
+return noms.length === 1 ? noms[0].id : null
+}
+const DOM: Record<string, string> = { SAP: 'SUAP', SUAP: 'SUAP', INC: 'INC', INCENDIE: 'INC', TOP: 'TOP' }
+const clesVues = new Set<string>()
+let nbMens = 0
+for (const [i, r] of t.mensuelles.entries()) {
+const theme = txt(r[4])
+if (!theme || theme.toUpperCase().startsWith('EXEMPLE')) continue
+const date = dateIso(r[0]), heure = heureTxt(r[1]) ?? '19:00'
+if (!date) { erreurs.push(`Manœuvres mensuelles ligne ${i + 2} : date manquante ou invalide`); continue }
+const ids: string[] = []
+for (const x of txt(r[6]).split(/[;,\n]/).map((y) => y.trim()).filter(Boolean)) {
+const id = trouverAgent(x)
+if (id) ids.push(id); else erreurs.push(`Manœuvres mensuelles ligne ${i + 2} : formateur introuvable « ${x} »`)
+}
+const cle = `mensuelle|${date}|${heure}`
+clesVues.add(cle)
+const fiche = {
+categorie: 'mensuelle', type: 'MANOEUVRE', source: 'drive', drive_cle: cle,
+titre: `Manœuvre mensuelle — ${theme}`, theme, domaine: DOM[txt(r[3]).toUpperCase()] ?? null,
+date_debut: parisIso(date, heure), duree_heures: txt(r[2]) ? Number(String(r[2]).replace(',', '.')) || 3 : 3,
+places_max: txt(r[5]) ? Number(r[5]) || null : null, formateurs: ids, formateur_id: ids[0] ?? null,
+lieu: txt(r[7]) || null, description: txt(r[8]) || null,
+}
+const { error } = await db.from('sessions_formation').upsert(fiche, { onConflict: 'drive_cle' })
+if (error) erreurs.push(`Manœuvres mensuelles ligne ${i + 2} : ${error.message}`); else nbMens++
+}
+const { data: mensDrive } = await db.from('sessions_formation').select('id, drive_cle, theme, participations(personnel_id)').eq('source', 'drive').eq('categorie', 'mensuelle').gte('date_debut', new Date().toISOString())
+for (const m of (mensDrive ?? []).filter((x) => !clesVues.has(x.drive_cle))) {
+if (m.participations?.length) erreurs.push(`Manœuvre « ${m.theme} » retirée du Drive mais ${m.participations.length} inscrit(s) : conservée, à supprimer dans l'appli si besoin`)
+else await db.from('sessions_formation').delete().eq('id', m.id)
+}
+resume.mensuelles = nbMens
 const { pdfs, tableurs } = await inventaireDrive(jeton)
 await importerExtractions(db, jeton, tableurs, erreurs, resume)
 const { data: docs } = await db.from('documents').select('id, drive_file_id, drive_modified, fichier_path').not('drive_file_id', 'is', null)
