@@ -18,6 +18,7 @@ export default function SessionDetail() {
   const [ajoutId, setAjoutId] = useState('')
   const [msg, setMsg] = useState(null)
   const [docs, setDocs] = useState([])
+  const [noms, setNoms] = useState({})
 
   async function load() {
     const [a, b, c, d] = await Promise.all([
@@ -35,6 +36,9 @@ export default function SessionDetail() {
     } else setDocs([])
   }
   useEffect(() => { load() }, [id])
+  useEffect(() => {
+    supabase.from('v_formateurs').select('id, nom, prenom, grade').then(({ data }) => setNoms(Object.fromEntries((data || []).map((x) => [x.id, x]))))
+  }, [])
 
   async function inscrire(personnelIds) {
     if (!personnelIds.length) return
@@ -89,7 +93,9 @@ export default function SessionDetail() {
   if (!s) return <p>Chargement…</p>
   const manoeuvre = ['garde', 'mensuelle'].includes(s.categorie)
   const gerer = d.gererFormation || (manoeuvre && d.formateur)
-  const appel = gerer || (personnelId && s.formateur_id === personnelId)
+  const appel = gerer || (personnelId && (s.formateur_id === personnelId || (s.formateurs || []).includes(personnelId)))
+  const idsFormateurs = s.formateurs?.length ? s.formateurs : s.formateur_id ? [s.formateur_id] : []
+  const nomsFormateurs = idsFormateurs.map((x) => noms[x]).filter(Boolean).map((x) => `${x.grade ?? ''} ${x.nom.toUpperCase()} ${x.prenom}`.trim())
   const retour = s.categorie === 'mensuelle' ? '/mensuelle' : s.categorie === 'garde' && s.domaine ? `/d/${s.domaine}/manoeuvres` : '/planning'
   const moi = parts.find((p) => p.personnel_id === personnelId)
   const dispo = agents.filter((a) => !parts.some((p) => p.personnel_id === a.id))
@@ -129,7 +135,7 @@ export default function SessionDetail() {
           <span><b>Module FMPA</b> {s.fmpa_modules ? `${s.fmpa_modules.code} — ${s.fmpa_modules.libelle}` : '—'}</span>
           {s.referentiels && <span><b>Emploi recyclé</b> {s.referentiels.code}</span>}
           <span><b>Lieu</b> {s.lieu || '—'}</span>
-          <span><b>Formateur</b> {s.formateur_p ? `${s.formateur_p.grade ?? ''} ${s.formateur_p.nom.toUpperCase()} ${s.formateur_p.prenom}` : '—'}</span>
+          <span><b>Formateur{nomsFormateurs.length > 1 ? 's' : ''}</b> {nomsFormateurs.length ? nomsFormateurs.join(', ') : '—'}</span>
           {s.formateur && <span><b>Intervenants</b> {s.formateur}</span>}
           {s.description && <p style={{ width: '100%', whiteSpace: 'pre-line' }}>{s.description}</p>}
           {docs.length > 0 && <p style={{ width: '100%' }}><b>À consulter :</b> {docs.map((x) => <button key={x.id} className="link" onClick={() => ouvrirDocument(x, setMsg)}>📄 {x.titre}</button>)}</p>}

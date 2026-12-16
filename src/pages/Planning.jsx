@@ -96,6 +96,7 @@ export default function Planning() {
     req = periode === 'avenir' ? req.gte('date_debut', now).order('date_debut') : req.lt('date_debut', now).order('date_debut', { ascending: false })
     if (type) req = req.eq('type', type)
     if (mesSessions && personnelId) req = req.eq('formateur_id', personnelId)
+    if (!d.mensuelle) req = req.neq('categorie', 'mensuelle')
     const [{ data }, r] = await Promise.all([req, supabase.from('referentiels').select('id, code').eq('actif', true).order('ordre')])
     setSessions(data || []); setRefs(r.data || [])
   }

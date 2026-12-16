@@ -58,7 +58,7 @@ export default function Accueil() {
       supabase.from('v_fmpa_suivi').select('valide').eq('annee', annee)
         .then(({ data }) => setCentre({ fait: (data || []).filter((x) => x.valide).length, total: (data || []).length }))
     }
-    supabase.from('sessions_formation').select('id, theme, titre, date_debut, places_max, domaine, participations(personnel_id, statut)')
+    if (d.mensuelle) supabase.from('sessions_formation').select('id, theme, titre, date_debut, places_max, domaine, participations(personnel_id, statut)')
       .eq('categorie', 'mensuelle').gte('date_debut', now).order('date_debut').limit(1)
       .then(({ data }) => setMensuelle(data?.[0] ?? null))
     supabase.from('sessions_formation').select('id', { count: 'exact', head: true })
@@ -97,7 +97,7 @@ export default function Accueil() {
 
       {/* ---------- En un coup d'œil ---------- */}
       <section className="apercu">
-        <Link to="/mensuelle" className="apercu-carte">
+        {d.mensuelle && <Link to="/mensuelle" className="apercu-carte">
           <span className="apercu-ico or"><Icon name="mensuelle" /></span>
           <span>
             <small>Prochaine manœuvre mensuelle</small>
@@ -107,7 +107,7 @@ export default function Accueil() {
                 {d.spv && (moiInscrit ? ' · vous êtes inscrit' : ' · inscrivez-vous')}</em>
             </> : <><b>Aucune programmée</b><em>{d.manoeuvres ? 'Créez la prochaine' : 'À venir'}</em></>}
           </span>
-        </Link>
+        </Link>}
         {mes && (
           <Link to="/mes-fmpa" className="apercu-carte">
             <span className="apercu-ico vert"><Icon name="fmpa" /></span>
@@ -161,7 +161,7 @@ export default function Accueil() {
       <section className="tuiles">
         {personnelId && <Tuile to="/mes-fmpa" icone="fmpa" titre="Mes FMPA" texte="Ce qui est validé et ce qu'il me reste à faire" />}
         <Tuile to="/planning" icone="planning" titre="Planning" texte="Sessions, formations et manœuvres à venir" />
-        <Tuile to="/mensuelle" icone="mensuelle" titre="Manœuvre mensuelle" texte={d.spv ? 'Thèmes et inscription en ligne' : 'Thèmes, places et inscrits'} />
+        {d.mensuelle && <Tuile to="/mensuelle" icone="mensuelle" titre="Manœuvre mensuelle" texte={d.spv ? 'Thèmes, formateurs et inscription en ligne' : 'Thèmes, formateurs et inscrits'} />}
         {personnelId && <Tuile to="/mon-dossier" icone="dossier" titre="Mon dossier" texte="Mes qualifications et mon historique" />}
       </section>
 
