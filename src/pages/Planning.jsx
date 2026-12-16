@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
-import { TYPES_SESSION, fmtDateTime } from '../lib'
+import { TYPES_SESSION, CATEGORIES_SESSION, fmtDateTime } from '../lib'
 import { useAuth } from '../auth'
 
 export const VIDE_SESSION = { titre: '', type: 'FMPA', referentiel_id: '', formateur_id: '', fmpa_module_id: '', date_debut: '', date_fin: '', duree_heures: 3, lieu: '', formateur: '', places_max: '', description: '' }
@@ -136,8 +136,8 @@ export default function Planning() {
               {liste.map((s) => (
                 <tr key={s.id}>
                   <td className="nowrap">{fmtDateTime(s.date_debut)}</td>
-                  <td><Link to={`/planning/${s.id}`}>{s.titre}</Link></td>
-                  <td><span className={`badge type-${s.type}`}>{TYPES_SESSION[s.type]}</span></td>
+                  <td><Link to={`/planning/${s.id}`}>{s.theme || s.titre}</Link></td>
+                  <td><span className={`badge type-${s.type}`}>{s.categorie && s.categorie !== 'session' ? CATEGORIES_SESSION[s.categorie] : TYPES_SESSION[s.type]}</span></td>
                   <td>{s.fmpa_modules?.code || s.referentiels?.code || '—'}</td>
                   <td>{s.duree_heures} h</td>
                   <td>{s.lieu || '—'}</td>

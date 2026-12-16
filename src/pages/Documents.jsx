@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { NavLink, useParams, Navigate } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { CATEGORIES_DOC, fmtDate } from '../lib'
@@ -8,11 +7,11 @@ const VIDE = { titre: '', theme: '', description: '', version: '', date_maj: '',
 const VISIBILITES = { tous: 'Tous les agents', chefs: "Chefs d'agrès", formateurs: 'Formateurs' }
 
 function nomFichier(nom) {
-  return nom.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '_')
+  return nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '_')
 }
 
-export default function Documents() {
-  const { cat } = useParams()
+// Liste des documents d'un domaine (SAP / Incendie / TOP) : référentiels ou fiches de manœuvre
+export default function Documents({ cat, rubrique = 'referentiel' }) {
   const { d } = useAuth()
   const [docs, setDocs] = useState([])
   const [q, setQ] = useState('')
@@ -22,11 +21,10 @@ export default function Documents() {
   const [msg, setMsg] = useState(null)
 
   const load = () =>
-    supabase.from('documents').select('*').eq('categorie', cat).order('theme').order('ordre').order('titre')
+    supabase.from('documents').select('*').eq('categorie', cat).eq('rubrique', rubrique).order('theme').order('ordre').order('titre')
       .then(({ data }) => setDocs(data || []))
-  useEffect(() => { if (CATEGORIES_DOC[cat]) { load(); setForm(null); setQ('') } }, [cat])
-
-  if (!CATEGORIES_DOC[cat]) return <Navigate to="/referentiels/SUAP" />
+  useEffect(() => { load(); setForm(null); setQ('') }, [cat, rubrique])
+  const libelle = rubrique === 'manoeuvre' ? 'fiche de manœuvre' : 'référentiel'
 
   async function ouvrir(doc) {
     const { data, error } = await supabase.storage.from('referentiels').createSignedUrl(doc.fichier_path, 3600)
@@ -48,7 +46,7 @@ export default function Documents() {
     }
     if (!fichier_path) { setBusy(false); return setMsg({ type: 'ko', text: 'Joignez un fichier PDF.' }) }
     const p = {
-      categorie: cat, titre: form.titre, theme: form.theme || null, description: form.description || null,
+      categorie: cat, rubrique, titre: form.titre, theme: form.theme || null, description: form.description || null,
       version: form.version || null, date_maj: form.date_maj || null, ordre: Number(form.ordre) || 100, visibilite: form.visibilite || 'tous',
       actif: form.actif, fichier_path, fichier_nom,
     }
@@ -57,7 +55,7 @@ export default function Documents() {
       : await supabase.from('documents').insert(p)
     setBusy(false)
     if (error) return setMsg({ type: 'ko', text: error.message })
-    setForm(null); setFichier(null); setMsg({ type: 'ok', text: 'Référentiel enregistré.' }); load()
+    setForm(null); setFichier(null); setMsg({ type: 'ok', text: 'Document enregistré.' }); load()
   }
 
   async function supprimer(doc) {
@@ -73,20 +71,18 @@ export default function Documents() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>Référentiels</h1>
-        {d.gererFormation && !form && <button className="ghost" onClick={() => { setForm({ ...VIDE }); setFichier(null) }}>+ Ajouter hors Drive</button>}
-      </div>
-      <div className="tabs big">
-        {Object.entries(CATEGORIES_DOC).map(([k, v]) => <NavLink key={k} to={`/referentiels/${k}`} className="tab">{v}</NavLink>)}
-      </div>
+      {d.gererFormation && !form && (
+        <div className="actions" style={{ justifyContent: 'flex-end', marginBottom: 8 }}>
+          <button className="ghost" onClick={() => { setForm({ ...VIDE }); setFichier(null) }}>+ Ajouter hors Drive</button>
+        </div>
+      )}
 
       {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-      {d.gererFormation && <p className="muted">Les référentiels se déposent dans le Drive « Application Ornano » (voir le LISEZ-MOI) : l'application les récupère chaque nuit ou via « Synchronisation Drive ».</p>}
+      {d.gererFormation && rubrique === 'referentiel' && <p className="muted">Les référentiels se déposent dans le Drive « Application Ornano » (voir le LISEZ-MOI) : l'application les récupère chaque nuit ou via « Synchronisation Drive ».</p>}
 
       {form && (
         <form className="card form" onSubmit={save}>
-          <h2>{form.id ? 'Modifier' : 'Nouveau référentiel'} — {CATEGORIES_DOC[cat]}</h2>
+          <h2>{form.id ? 'Modifier' : `Nouveau ${libelle}`} — {CATEGORIES_DOC[cat]}</h2>
           <div className="row">
             <label style={{ flex: 3 }}>Titre<input value={form.titre} onChange={(e) => setForm({ ...form, titre: e.target.value })} required /></label>
             <label>Thème
@@ -120,7 +116,7 @@ export default function Documents() {
         <input placeholder={`Rechercher dans ${CATEGORIES_DOC[cat]}…`} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
-      {filtre.length === 0 && <p className="muted">Aucun référentiel {q ? 'trouvé' : 'pour le moment'}.</p>}
+      {filtre.length === 0 && <p className="muted">Aucun{rubrique === 'manoeuvre' ? 'e' : ''} {libelle} {q ? 'trouvé' : 'pour le moment'}.</p>}
       {Object.entries(parTheme).map(([theme, liste]) => (
         <section className="card" key={theme}>
           <h2>{theme}</h2>

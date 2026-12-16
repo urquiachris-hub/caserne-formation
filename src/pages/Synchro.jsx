@@ -6,6 +6,8 @@ const LIBELLES = {
   emplois: 'Emplois lus', agents_crees: 'Agents créés', agents_maj: 'Agents mis à jour', agents_desactives: 'Agents désactivés',
   acces_actifs: 'Accès actifs', acces_retires: 'Accès retirés', competences: 'Compétences', competences_retirees: 'Compétences retirées',
   modules_fmpa: 'Modules FMPA', pdf_copies: 'PDF copiés', pdf_inchanges: 'PDF inchangés', pdf_retires: 'PDF retirés', pdf_restants: 'PDF restant à copier',
+  agents_sans_email: 'Agents sans email (pas de connexion)', extractions: 'Extractions FMPA lues', extraction_modules: 'Séances FMPA (extraction)',
+  extraction_attendus: 'FMPA attendues (extraction)', extraction_valides: 'FMPA validées (extraction)', extraction_annules: 'Validations retirées (extraction)',
 }
 const STATUTS = { ok: ['ok', 'Réussie'], partiel: ['warn', 'Avec remarques'], erreur: ['ko', 'Échec'], 'en cours': ['muted', 'En cours'] }
 
@@ -34,7 +36,7 @@ export default function Synchro() {
         <h1>Synchronisation du Drive</h1>
         <button onClick={lancer} disabled={busy}>{busy ? 'Synchronisation en cours…' : 'Synchroniser maintenant'}</button>
       </div>
-      <p className="muted">L'application se met à jour chaque nuit à partir du Drive « Application Ornano » : tableau « Ornano Formation – Données » (agents, accès, emplois, compétences, modules FMPA) et PDF des dossiers Secourisme, Incendie et Formation. Le bouton lance la mise à jour tout de suite.</p>
+      <p className="muted">L'application se met à jour chaque nuit à partir du Drive « Application Ornano » : tableau « Ornano Formation – Données » (agents, accès, emplois, compétences, modules FMPA), PDF des dossiers SAP, Incendie et TOP (dont « Manœuvres de la garde ») et extractions FMPA (.ods / .xlsx avec une colonne Matricule). Le bouton lance la mise à jour tout de suite.</p>
       {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
 
       {dernier && (

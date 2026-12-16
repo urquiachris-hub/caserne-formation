@@ -3,7 +3,8 @@ import { Link, useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { SessionForm } from './Planning'
 import { useAuth } from '../auth'
-import { TYPES_SESSION, STATUTS_PART, fmtDateTime, toLocalInput, exportCSV } from '../lib'
+import { TYPES_SESSION, STATUTS_PART, CATEGORIES_SESSION, CATEGORIES_DOC, fmtDateTime, toLocalInput, exportCSV } from '../lib'
+import { ManoeuvreForm, ouvrirDocument } from './Manoeuvres'
 
 export default function SessionDetail() {
   const { id } = useParams()
@@ -16,6 +17,7 @@ export default function SessionDetail() {
   const [edit, setEdit] = useState(false)
   const [ajoutId, setAjoutId] = useState('')
   const [msg, setMsg] = useState(null)
+  const [docs, setDocs] = useState([])
 
   async function load() {
     const [a, b, c, d] = await Promise.all([
@@ -27,6 +29,10 @@ export default function SessionDetail() {
     setS(a.data)
     setParts((b.data || []).sort((x, y) => x.personnel.nom.localeCompare(y.personnel.nom)))
     setAgents(c.data || []); setRefs(d.data || [])
+    if (a.data?.documents?.length) {
+      const { data: dd } = await supabase.from('documents').select('id, titre, fichier_path').in('id', a.data.documents)
+      setDocs(dd || [])
+    } else setDocs([])
   }
   useEffect(() => { load() }, [id])
 
@@ -46,7 +52,7 @@ export default function SessionDetail() {
   }
   async function supprimer() {
     if (!confirm('Supprimer cette session et ses inscriptions ?')) return
-    await supabase.from('sessions_formation').delete().eq('id', id); nav('/planning')
+    await supabase.from('sessions_formation').delete().eq('id', id); nav(retour)
   }
 
   // Met à jour les qualifications des agents présents (recyclage ou obtention)
@@ -73,17 +79,27 @@ export default function SessionDetail() {
     })
   }
 
+  async function inscriptionSpv(inscrire) {
+    setMsg(null)
+    const { error } = await supabase.rpc('inscription_mensuelle', { p_session: id, p_inscrire: inscrire })
+    setMsg(error ? { type: 'ko', text: error.message } : { type: 'ok', text: inscrire ? 'Inscription enregistrée.' : 'Désinscription enregistrée.' })
+    load()
+  }
+
   if (!s) return <p>Chargement…</p>
-  const gerer = d.gererFormation
+  const manoeuvre = ['garde', 'mensuelle'].includes(s.categorie)
+  const gerer = d.gererFormation || (manoeuvre && d.formateur)
   const appel = gerer || (personnelId && s.formateur_id === personnelId)
+  const retour = s.categorie === 'mensuelle' ? '/mensuelle' : s.categorie === 'garde' && s.domaine ? `/d/${s.domaine}/manoeuvres` : '/planning'
+  const moi = parts.find((p) => p.personnel_id === personnelId)
   const dispo = agents.filter((a) => !parts.some((p) => p.personnel_id === a.id))
   const passee = new Date(s.date_debut) < new Date()
 
   return (
     <>
-      <p><Link to="/planning">← Planning</Link></p>
+      <p><Link to={retour}>← {s.categorie === 'mensuelle' ? 'Manœuvre mensuelle' : s.categorie === 'garde' ? `Manœuvres ${CATEGORIES_DOC[s.domaine] ?? ''}` : 'Planning'}</Link></p>
       <div className="page-head">
-        <h1>{s.titre}</h1>
+        <h1>{manoeuvre ? s.theme || s.titre : s.titre}</h1>
         <div className="actions">
           {gerer && <button className="ghost" onClick={() => setEdit(!edit)}>Modifier</button>}
           {appel && <button className="ghost" onClick={() => exportCSV(`emargement-${s.date_debut.slice(0, 10)}.csv`,
@@ -91,12 +107,22 @@ export default function SessionDetail() {
           {gerer && <button className="ghost danger" onClick={supprimer}>Supprimer</button>}
         </div>
       </div>
-      {edit ? (
+      {s.categorie === 'mensuelle' && d.spv && new Date(s.date_debut) > new Date() && (
+        <div className="alert ok">
+          {moi ? <>Vous êtes inscrit. <button className="link danger" onClick={() => inscriptionSpv(false)}>Se désinscrire</button></>
+            : <button onClick={() => inscriptionSpv(true)}>S'inscrire à cette manœuvre</button>}
+        </div>
+      )}
+      {edit && manoeuvre ? (
+        <ManoeuvreForm categorie={s.categorie} domaine={s.domaine} initial={s} onSaved={() => { setEdit(false); load() }} onCancel={() => setEdit(false)} />
+      ) : edit ? (
         <SessionForm refs={refs} initial={{ ...s, date_debut: toLocalInput(s.date_debut), date_fin: toLocalInput(s.date_fin) }}
           onSaved={() => { setEdit(false); load() }} onCancel={() => setEdit(false)} />
       ) : (
         <div className="card infos">
-          <span><b>Type</b> {TYPES_SESSION[s.type]}</span>
+          <span><b>Type</b> {manoeuvre ? CATEGORIES_SESSION[s.categorie] : TYPES_SESSION[s.type]}</span>
+          {s.domaine && <span><b>Domaine</b> {CATEGORIES_DOC[s.domaine]}</span>}
+          {s.theme && <span><b>Thème</b> {s.theme}</span>}
           <span><b>Début</b> {fmtDateTime(s.date_debut)}</span>
           {s.date_fin && <span><b>Fin</b> {fmtDateTime(s.date_fin)}</span>}
           <span><b>Durée</b> {s.duree_heures} h</span>
@@ -105,7 +131,8 @@ export default function SessionDetail() {
           <span><b>Lieu</b> {s.lieu || '—'}</span>
           <span><b>Formateur</b> {s.formateur_p ? `${s.formateur_p.grade ?? ''} ${s.formateur_p.nom.toUpperCase()} ${s.formateur_p.prenom}` : '—'}</span>
           {s.formateur && <span><b>Intervenants</b> {s.formateur}</span>}
-          {s.description && <p style={{ width: '100%' }}>{s.description}</p>}
+          {s.description && <p style={{ width: '100%', whiteSpace: 'pre-line' }}>{s.description}</p>}
+          {docs.length > 0 && <p style={{ width: '100%' }}><b>À consulter :</b> {docs.map((x) => <button key={x.id} className="link" onClick={() => ouvrirDocument(x, setMsg)}>📄 {x.titre}</button>)}</p>}
         </div>
       )}
 

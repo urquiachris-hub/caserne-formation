@@ -8,11 +8,19 @@ export const ROLES = {
   agent: 'Agent',
 }
 
-export function droits(role) {
+// fiche = fiche Personnel de l'utilisateur connecté (formateur, statut…)
+export function droits(role, fiche = null) {
+  const lireTout = ['admin', 'encadrement', 'resp_formation'].includes(role)
+  const gererFormation = ['admin', 'resp_formation'].includes(role)
+  const formateur = role === 'formateur' || !!fiche?.formateur
   return {
     admin: role === 'admin',
-    lireTout: ['admin', 'encadrement', 'resp_formation'].includes(role),
-    gererFormation: ['admin', 'resp_formation'].includes(role),
+    lireTout,
+    gererFormation,
+    formateur,
+    suivre: lireTout || formateur,                 // voir le suivi FMPA de tous
+    manoeuvres: gererFormation || formateur,       // créer les manœuvres, faire l'appel
+    spv: fiche?.statut === 'SPV',
   }
 }
 

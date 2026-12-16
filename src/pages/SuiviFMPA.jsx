@@ -77,3 +77,88 @@ export default function SuiviFMPA() {
     </>
   )
 }
+
+// Tableau agents × modules d'un domaine (formateurs, encadrement, responsable formation)
+export function MatriceFmpa({ domaine }) {
+  const annees = useAnnees()
+  const [annee, setAnnee] = useState(new Date().getFullYear())
+  const [q, setQ] = useState('')
+  const [lignes, setLignes] = useState(null)
+
+  useEffect(() => {
+    setLignes(null)
+    supabase.from('v_fmpa_suivi').select('personnel_id, nom, prenom, grade, module_id, code, libelle, valide, date_validation, source_validation')
+      .eq('annee', annee).eq('domaine', domaine).then(({ data }) => setLignes(data || []))
+  }, [annee, domaine])
+
+  if (!lignes) return <p>Chargement…</p>
+  const modules = [...new Map(lignes.map((x) => [x.module_id, { id: x.module_id, code: x.code, libelle: x.libelle }])).values()]
+    .sort((a, b) => a.code.localeCompare(b.code, 'fr', { numeric: true }))
+  // regroupement des colonnes par famille (« DTO CA », « SSUAP EQ_CA »…)
+  const famille = (code) => code.replace(/\s+S\d+$/, '')
+  const familles = []
+  for (const m of modules) {
+    const f = famille(m.code)
+    if (familles.at(-1)?.nom === f) familles.at(-1).n++
+    else familles.push({ nom: f, n: 1 })
+  }
+  const agents = {}
+  for (const x of lignes) {
+    const a = (agents[x.personnel_id] ||= { id: x.personnel_id, nom: x.nom, prenom: x.prenom, grade: x.grade, cases: {}, fait: 0, total: 0 })
+    a.cases[x.module_id] = x
+    a.total++
+    if (x.valide) a.fait++
+  }
+  const liste = Object.values(agents)
+    .filter((a) => `${a.nom} ${a.prenom}`.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => a.nom.localeCompare(b.nom))
+  const tFait = lignes.filter((x) => x.valide).length
+
+  return (
+    <>
+      <div className="page-head">
+        <h2>Suivi des FMPA {DOMAINES_FMPA[domaine]} — tous les agents</h2>
+        <div className="actions">
+          <select value={annee} onChange={(e) => setAnnee(Number(e.target.value))} style={{ width: 'auto' }}>
+            {annees.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <button className="ghost" onClick={() => exportCSV(`fmpa-${DOMAINES_FMPA[domaine]}-${annee}.csv`, liste.map((a) => ({
+            Nom: a.nom, Prénom: a.prenom, Grade: a.grade ?? '',
+            ...Object.fromEntries(modules.map((m) => [m.code, a.cases[m.id] ? (a.cases[m.id].valide ? 'Validé' : 'À faire') : ''])),
+            Validés: a.fait, Attendus: a.total,
+          })))}>Exporter</button>
+        </div>
+      </div>
+      {modules.length === 0 ? <p className="muted">Aucun module FMPA {DOMAINES_FMPA[domaine]} pour {annee}.</p> : (
+        <>
+          <div className="kpis">
+            <div className="card kpi"><div className="kpi-value">{pct(tFait, lignes.length)} %</div><div className="kpi-label">réalisé ({tFait} / {lignes.length})</div><Progression fait={tFait} total={lignes.length} /></div>
+            <div className="card kpi ok"><div className="kpi-value">{Object.values(agents).filter((a) => a.fait === a.total).length}</div><div className="kpi-label">agent(s) à jour</div></div>
+          </div>
+          <div className="filters"><input placeholder="Rechercher un agent…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <p className="muted small-print"><span className="cell ok">✓</span> validé · <span className="cell ko">✗</span> à faire · case vide : non concerné</p>
+          <div className="card scroll-x">
+            <table className="matrice">
+              <thead>
+                <tr><th rowSpan="2">Agent</th>{familles.map((f) => <th key={f.nom} colSpan={f.n} className="center">{f.nom}</th>)}<th rowSpan="2">Total</th></tr>
+                <tr>{modules.map((m) => <th key={m.id} title={m.libelle} className="center">{m.code.match(/S\d+$/)?.[0] ?? m.code}</th>)}</tr>
+              </thead>
+              <tbody>
+                {liste.map((a) => (
+                  <tr key={a.id}>
+                    <td className="nowrap"><Link to={`/suivi/${a.id}`}>{a.nom.toUpperCase()} {a.prenom}</Link></td>
+                    {modules.map((m) => {
+                      const c = a.cases[m.id]
+                      return <td key={m.id} className="center">{c ? <span className={`cell ${c.valide ? 'ok' : 'ko'}`} title={`${m.libelle} — ${c.valide ? 'validé' : 'à faire'}`}>{c.valide ? '✓' : '✗'}</span> : ''}</td>
+                    })}
+                    <td className="nowrap">{a.fait} / {a.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </>
+  )
+}

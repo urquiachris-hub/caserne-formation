@@ -26,13 +26,16 @@ export function exportCSV(filename, rows) {
   const cols = Object.keys(rows[0])
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const csv = [cols.join(';'), ...rows.map((r) => cols.map((c) => esc(r[c])).join(';'))].join('\n')
-  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = filename
   a.click()
 }
 
-export const CATEGORIES_DOC = { SUAP: 'Secourisme', INC: 'Incendie', FDC: 'Formation' }
-export const DOMAINES_FMPA = { SUAP: 'SUAP', INC: 'Incendie', TOP: 'TOP', AUTRE: 'Autre' }
+// Onglets principaux de l'application (code interne → libellé affiché)
+export const CATEGORIES_DOC = { SUAP: 'SAP', INC: 'Incendie', TOP: 'TOP' }
+export const DOMAINES_FMPA = { SUAP: 'SAP', INC: 'Incendie', TOP: 'TOP', AUTRE: 'Autre' }
+export const CATEGORIES_SESSION = { session: 'Session', garde: 'Manœuvre de la garde', mensuelle: 'Manœuvre mensuelle' }
+export const fmtDuree = (min) => (min == null ? '' : `${Math.floor(min / 60) ? Math.floor(min / 60) + ' h ' : ''}${String(min % 60).padStart(2, '0')} min`)
 export const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)

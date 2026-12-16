@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
-import { DOMAINES_FMPA, fmtDate, fmtDateTime, pct, nomComplet } from '../lib'
+import { DOMAINES_FMPA, fmtDate, fmtDateTime, fmtDuree, pct, nomComplet } from '../lib'
 
 export function Progression({ fait, total }) {
   const p = pct(fait, total)
@@ -25,7 +25,7 @@ export function useAnnees() {
 }
 
 // Suivi FMPA d'un agent (utilisé par « Mes FMPA » et par le détail du suivi)
-export function FmpaAgent({ personnelId, monEspace = false }) {
+export function FmpaAgent({ personnelId, monEspace = false, domaine = null, embarque = false }) {
   const { d } = useAuth()
   const annees = useAnnees()
   const [annee, setAnnee] = useState(new Date().getFullYear())
@@ -35,9 +35,11 @@ export function FmpaAgent({ personnelId, monEspace = false }) {
   const [valid, setValid] = useState(null) // { module_id, date, commentaire }
 
   async function load() {
+    let req = supabase.from('v_fmpa_suivi').select('*').eq('personnel_id', personnelId).eq('annee', annee)
+    if (domaine) req = req.eq('domaine', domaine)
     const [a, l] = await Promise.all([
       supabase.from('personnel').select('id, nom, prenom, grade').eq('id', personnelId).single(),
-      supabase.from('v_fmpa_suivi').select('*').eq('personnel_id', personnelId).eq('annee', annee).order('domaine').order('ordre').order('code'),
+      req.order('domaine').order('code'),
     ])
     setAgent(a.data); setLignes(l.data || [])
     const restants = (l.data || []).filter((x) => !x.valide).map((x) => x.module_id)
@@ -47,7 +49,7 @@ export function FmpaAgent({ personnelId, monEspace = false }) {
       setSessions(data || [])
     } else setSessions([])
   }
-  useEffect(() => { load() }, [personnelId, annee])
+  useEffect(() => { load() }, [personnelId, annee, domaine])
 
   // Mise à jour en temps réel quand une validation change
   useEffect(() => {
@@ -76,9 +78,10 @@ export function FmpaAgent({ personnelId, monEspace = false }) {
 
   return (
     <>
-      {!monEspace && <p><Link to="/suivi">← Suivi des FMPA</Link></p>}
+      {!monEspace && !embarque && <p><Link to="/suivi">← Suivi des FMPA</Link></p>}
       <div className="page-head">
-        <h1>{monEspace ? 'Mes FMPA' : `FMPA — ${nomComplet(agent)}`}</h1>
+        {embarque ? <h2>{monEspace ? 'Mes FMPA' : nomComplet(agent)} — {DOMAINES_FMPA[domaine]}</h2>
+          : <h1>{monEspace ? 'Mes FMPA' : `FMPA — ${nomComplet(agent)}`}</h1>}
         <select value={annee} onChange={(e) => setAnnee(Number(e.target.value))} style={{ width: 'auto' }}>
           {annees.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
@@ -142,7 +145,7 @@ export function FmpaAgent({ personnelId, monEspace = false }) {
                       <td>{l.libelle}</td>
                       <td>{l.duree_heures ? `${l.duree_heures} h` : '—'}</td>
                       <td><span className={`badge ${l.valide ? 'ok' : 'warn'}`}>{l.valide ? 'Validé' : 'À valider'}</span></td>
-                      <td>{l.valide ? <>{fmtDate(l.date_validation)}{l.session_id && <> · <Link to={`/planning/${l.session_id}`}>session</Link></>}{l.commentaire && <small className="muted"> · {l.commentaire}</small>}</> : '—'}</td>
+                      <td>{l.valide ? <>{l.source_validation === 'extraction' ? <span title={l.commentaire || ''}>Extraction{l.duree_minutes ? ` (${fmtDuree(l.duree_minutes)})` : ''}</span> : fmtDate(l.date_validation)}{l.session_id && <> · <Link to={`/planning/${l.session_id}`}>session</Link></>}{l.commentaire && l.source_validation !== 'extraction' && <small className="muted"> · {l.commentaire}</small>}</> : '—'}</td>
                       <td className="nowrap">
                         {d.gererFormation && !l.valide && <button className="link" onClick={() => setValid({ module_id: l.module_id, date: new Date().toISOString().slice(0, 10), commentaire: '' })}>Valider</button>}
                         {d.gererFormation && l.valide && <button className="link danger" onClick={() => annuler(l)}>Annuler</button>}
