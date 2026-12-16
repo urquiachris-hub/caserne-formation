@@ -17,3 +17,4 @@ table.matrice th.center, table.matrice td.center { text-align: center; min-heigh
 .places.complet { color: #c0272d; }
 .docs-choix { border: 1px solid #e5e8ef; border-radius: 8px; padding: 8px 12px; display: grid; gap: 4px; margin: 8px 0; }
 .docs-choix legend { font-weight: 600; padding: 0 4px; }
+.user-name { display: block; color: #fff; font-size: .95rem; margin-bottom: 2px; }

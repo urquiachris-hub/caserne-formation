@@ -42,7 +42,7 @@ export default function App() {
     const email = session.user.email.toLowerCase()
     Promise.all([
       supabase.from('acces_autorises').select('role').eq('email', email).maybeSingle(),
-      supabase.from('personnel').select('id, formateur, chef_agres, statut').ilike('email', email).maybeSingle(),
+      supabase.from('personnel').select('id, nom, prenom, grade, formateur, chef_agres, statut').ilike('email', email).maybeSingle(),
     ]).then(([a, p]) => setAcces({ role: a.data?.role ?? null, personnelId: p.data?.id ?? null, fiche: p.data ?? null }))
   }, [session])
 
@@ -69,7 +69,7 @@ export default function App() {
         <aside className={`sidebar ${menu ? 'open' : ''}`}>
           <div className="brand">
             <img src={LOGO} alt="Ornano" className="brand-logo" />
-            <div className="brand-txt"><b>ORNANO</b><small>Suivi formation</small></div>
+            <div className="brand-txt"><b>ORNANO</b><small>{acces.fiche ? `${acces.fiche.prenom} ${acces.fiche.nom?.toUpperCase()}` : 'Suivi formation'}</small></div>
             <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menu">☰</button>
           </div>
           <nav onClick={fermer}>
@@ -93,6 +93,7 @@ export default function App() {
             {acces.personnelId && <NavLink to="/mon-dossier">Mon dossier</NavLink>}
           </nav>
           <div className="sidebar-foot">
+            {acces.fiche ? <b className="user-name">{acces.fiche.grade ? `${acces.fiche.grade} ` : ''}{acces.fiche.prenom} {acces.fiche.nom?.toUpperCase()}</b> : null}
             <small>{session.user.email}</small>
             <span className="badge">{ROLES[acces.role]}</span>
             <button className="ghost" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
