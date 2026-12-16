@@ -86,7 +86,7 @@ export default function App() {
             <Route path="/" element={<Accueil />} />
             <Route path="/d/:dom" element={<Domaine />} />
             <Route path="/d/:dom/:onglet" element={<Domaine />} />
-            <Route path="/mensuelle" element={<Mensuelles />} />
+            {d.mensuelle && <Route path="/mensuelle" element={<Mensuelles />} />}
             {acces.personnelId && <Route path="/mes-fmpa" element={<MesFMPA />} />}
             {acces.personnelId && <Route path="/mon-dossier" element={<AgentFiche id={acces.personnelId} monSuivi />} />}
             <Route path="/planning" element={<Planning />} />

@@ -21,6 +21,8 @@ export function droits(role, fiche = null) {
     suivre: lireTout || formateur,                 // voir le suivi FMPA de tous
     manoeuvres: gererFormation || formateur,       // créer les manœuvres, faire l'appel
     spv: fiche?.statut === 'SPV',
+    // manœuvre mensuelle : réservée aux SPV, aux formateurs et à l'encadrement
+    mensuelle: fiche?.statut === 'SPV' || gererFormation || formateur || lireTout,
   }
 }
 

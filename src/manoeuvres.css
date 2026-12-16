@@ -18,3 +18,10 @@ span.cell.ko { background: #fbe9ea; color: #c0272d; }
 .docs-choix { border: 1px solid #e5e8ef; border-radius: 8px; padding: 8px 12px; display: grid; gap: 4px; margin: 8px 0; }
 .docs-choix legend { font-weight: 600; padding: 0 4px; }
 .user-name { display: block; color: #fff; font-size: .95rem; margin-bottom: 2px; }
+.formateurs-liste { display: flex; align-items: center; gap: 6px; color: var(--marine); font-size: .9rem; margin-top: 4px; }
+.inscrits { margin-top: 6px; }
+.inscrits summary { cursor: pointer; color: var(--marine); font-weight: 600; font-size: .9rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { background: #eef1fa; color: var(--marine); padding: 3px 10px; border-radius: 999px; font-size: .85rem; }
+.chip small { color: var(--muted); }
+.choix-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; }

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { CATEGORIES_DOC, CATEGORIES_SESSION, fmtDateTime } from '../lib'
+import Icon from '../icons'
 
 export async function ouvrirDocument(doc, setMsg) {
   const { data, error } = await supabase.storage.from('referentiels').createSignedUrl(doc.fichier_path, 3600)
@@ -24,8 +25,9 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
   const { personnelId } = useAuth()
   const [f, setF] = useState({
     theme: '', titre: '', description: '', lieu: 'CIS Ornano', duree_heures: categorie === 'mensuelle' ? 3 : 1,
-    places_max: '', fmpa_module_id: '', documents: [], formateur_id: personnelId ?? '',
+    places_max: '', fmpa_module_id: '', documents: [],
     domaine: domaine ?? 'INC', ...initial, date_debut: toLocal(initial.date_debut),
+    formateurs: initial.formateurs?.length ? initial.formateurs : initial.formateur_id ? [initial.formateur_id] : [],
   })
   const [modules, setModules] = useState([])
   const [docs, setDocs] = useState([])
@@ -41,11 +43,19 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
       .order('rubrique', { ascending: false }).order('titre').then(({ data }) => setDocs(data || []))
   }, [f.domaine])
   useEffect(() => {
-    supabase.from('personnel').select('id, nom, prenom, grade').eq('actif', true).eq('formateur', true).order('nom')
-      .then(({ data }) => setFormateurs(data || []))
+    supabase.from('v_formateurs').select('id, nom, prenom, grade').order('nom')
+      .then(({ data }) => {
+        setFormateurs(data || [])
+        // à la création, le formateur connecté est proposé d'office
+        if (!f.id && personnelId && (data || []).some((x) => x.id === personnelId)) setF((g) => (g.formateurs?.length ? g : { ...g, formateurs: [personnelId] }))
+      })
   }, [])
 
   const basculer = (id) => setF({ ...f, documents: f.documents.includes(id) ? f.documents.filter((x) => x !== id) : [...f.documents, id] })
+  const basculerFormateur = (id) => {
+    const l = f.formateurs || []
+    setF({ ...f, formateurs: l.includes(id) ? l.filter((x) => x !== id) : [...l, id] })
+  }
 
   async function save(e) {
     e.preventDefault()
@@ -57,7 +67,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
       date_debut: new Date(f.date_debut).toISOString(), duree_heures: Number(f.duree_heures) || 0,
       places_max: f.places_max ? Number(f.places_max) : null,
       fmpa_module_id: f.fmpa_module_id || null, documents: f.documents,
-      formateur_id: f.formateur_id || null,
+      formateurs: f.formateurs || [], formateur_id: (f.formateurs || [])[0] ?? null,
     }
     if (!f.id) p.cree_par = personnelId ?? null
     const { data, error } = f.id
@@ -86,13 +96,18 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
         {categorie === 'mensuelle' && <label>Places<input type="number" min="1" value={f.places_max ?? ''} onChange={set('places_max')} placeholder="illimité" /></label>}
         <label>Lieu<input value={f.lieu ?? ''} onChange={set('lieu')} /></label>
       </div>
+      <fieldset className="docs-choix">
+        <legend>Formateurs présents ({(f.formateurs || []).length})</legend>
+        <div className="choix-grille">
+          {formateurs.map((a) => (
+            <label key={a.id} className="check">
+              <input type="checkbox" checked={(f.formateurs || []).includes(a.id)} onChange={() => basculerFormateur(a.id)} />
+              {a.nom.toUpperCase()} {a.prenom}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="row">
-        <label>Formateur (fait l'appel)
-          <select value={f.formateur_id ?? ''} onChange={set('formateur_id')}>
-            <option value="">—</option>
-            {formateurs.map((a) => <option key={a.id} value={a.id}>{a.grade} {a.nom.toUpperCase()} {a.prenom}</option>)}
-          </select>
-        </label>
         <label style={{ flex: 2 }}>Module FMPA validé par la présence (optionnel)
           <select value={f.fmpa_module_id ?? ''} onChange={set('fmpa_module_id')}>
             <option value="">— aucun —</option>
@@ -126,13 +141,14 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
   const [periode, setPeriode] = useState('avenir')
   const [liste, setListe] = useState(null)
   const [docs, setDocs] = useState({})
+  const [noms, setNoms] = useState({})
   const [ajout, setAjout] = useState(false)
   const [msg, setMsg] = useState(null)
 
   async function load() {
     const now = new Date().toISOString()
     let req = supabase.from('sessions_formation')
-      .select('*, fmpa_modules!sessions_formation_fmpa_module_id_fkey(code), formateur_p:personnel!sessions_formation_formateur_id_fkey(nom, prenom, grade), participations(personnel_id, statut)')
+      .select('*, fmpa_modules!sessions_formation_fmpa_module_id_fkey(code), participations(personnel_id, statut, personnel(nom, prenom, grade, statut))')
       .eq('categorie', categorie)
     if (domaine) req = req.eq('domaine', domaine)
     req = periode === 'avenir' ? req.gte('date_debut', now).order('date_debut') : req.lt('date_debut', now).order('date_debut', { ascending: false }).limit(30)
@@ -146,6 +162,10 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
     }
   }
   useEffect(() => { load() }, [categorie, domaine, periode])
+  useEffect(() => {
+    supabase.from('v_formateurs').select('id, nom, prenom, grade').then(({ data }) => setNoms(Object.fromEntries((data || []).map((x) => [x.id, x]))))
+  }, [])
+  const voirInscrits = d.manoeuvres || d.lireTout
 
   async function inscription(s, inscrire) {
     setMsg(null)
@@ -189,7 +209,17 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
                       <button key={id} className="link" onClick={() => ouvrirDocument(docs[id], setMsg)}>📄 {docs[id].titre}</button>
                     ))}</div>
                   )}
-                  <small className="muted">{s.formateur_p ? `Formateur : ${s.formateur_p.grade ?? ''} ${s.formateur_p.nom.toUpperCase()} ${s.formateur_p.prenom}` : ''}</small>
+                  {(() => {
+                    const ids = s.formateurs?.length ? s.formateurs : s.formateur_id ? [s.formateur_id] : []
+                    const l = ids.map((id) => noms[id]).filter(Boolean)
+                    return l.length > 0 && <div className="formateurs-liste"><Icon name="personnel" size={16} /> <span>Formateur{l.length > 1 ? 's' : ''} : {l.map((x) => `${x.prenom} ${x.nom.toUpperCase()}`).join(', ')}</span></div>
+                  })()}
+                  {voirInscrits && actifs.length > 0 && (
+                    <details className="inscrits">
+                      <summary>Voir les {actifs.length} inscrit{actifs.length > 1 ? 's' : ''}</summary>
+                      <div className="chips">{actifs.map((p) => <span key={p.personnel_id} className="chip">{p.personnel ? `${p.personnel.nom.toUpperCase()} ${p.personnel.prenom}` : '—'}{p.personnel?.statut ? <small> {p.personnel.statut}</small> : null}</span>)}</div>
+                    </details>
+                  )}
                 </div>
                 <div className="actions" style={{ flexDirection: 'column', alignItems: 'flex-end' }}>
                   <span className={`places ${complet ? 'complet' : ''}`}>
@@ -221,8 +251,8 @@ export function Mensuelles() {
     <>
       <div className="page-head"><h1>Manœuvre mensuelle</h1></div>
       <p className="muted">
-        {d.spv ? 'Inscrivez-vous directement aux manœuvres mensuelles (dans la limite des places). Le thème et les documents à consulter sont indiqués pour chaque manœuvre.'
-          : d.manoeuvres ? 'Créez les manœuvres mensuelles (thème, places, documents). Les SPV s\'inscrivent eux-mêmes ; vous faites l\'appel depuis « Participants & appel ».'
+        {d.spv ? 'Inscrivez-vous directement aux manœuvres mensuelles (dans la limite des places). Le thème, les formateurs présents et les documents à consulter sont indiqués pour chaque manœuvre.'
+          : d.manoeuvres ? 'Les manœuvres mensuelles se programment dans le Drive (onglet « Manœuvres mensuelles ») ou ici. Les SPV s\'inscrivent eux-mêmes ; vous voyez la liste des inscrits et faites l\'appel depuis « Participants & appel ».'
             : 'Programme des manœuvres mensuelles. L\'inscription en ligne est réservée aux SPV.'}
       </p>
       <ListeManoeuvres categorie="mensuelle" />
