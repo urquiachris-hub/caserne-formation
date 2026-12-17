@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
-import { DOMAINES_FMPA, fmtDate, fmtDateTime, fmtDuree, pct, nomComplet } from '../lib'
+import { DOMAINES_FMPA, groupeDomaine, fmtDate, fmtDateTime, fmtDuree, pct, nomComplet } from '../lib'
 
 export function Progression({ fait, total }) {
   const p = pct(fait, total)
@@ -36,7 +36,7 @@ export function FmpaAgent({ personnelId, monEspace = false, domaine = null, emba
 
   async function load() {
     let req = supabase.from('v_fmpa_suivi').select('*').eq('personnel_id', personnelId).eq('annee', annee)
-    if (domaine) req = req.eq('domaine', domaine)
+    if (domaine) req = req.in('domaine', groupeDomaine(domaine))
     const [a, l] = await Promise.all([
       supabase.from('personnel').select('id, nom, prenom, grade').eq('id', personnelId).single(),
       req.order('domaine').order('code'),

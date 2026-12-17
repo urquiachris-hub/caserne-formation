@@ -2,14 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth, ROLES } from '../auth'
-import { CATEGORIES_DOC, fmtDateTime, pct } from '../lib'
+import { CATEGORIES_DOC, ongletDomaine, fmtDateTime, pct } from '../lib'
 import Icon from '../icons'
 import Ateliers, { titreManoeuvre } from '../ateliers'
 
 const DOMAINES = [
   { code: 'SUAP', icone: 'sap', classe: 'dom-sap', texte: 'Secours à personne' },
-  { code: 'INC', icone: 'incendie', classe: 'dom-inc', texte: 'Lutte contre l\'incendie' },
-  { code: 'TOP', icone: 'top', classe: 'dom-top', texte: 'Techniques opérationnelles' },
+  { code: 'TOP', icone: 'incendie', classe: 'dom-top', texte: 'Incendie et techniques opérationnelles' },
 ]
 
 function Anneau({ valeur, total }) {
@@ -51,7 +50,7 @@ export default function Accueil() {
       supabase.from('v_fmpa_suivi').select('domaine, valide').eq('personnel_id', personnelId).eq('annee', annee)
         .then(({ data }) => {
           const l = data || [], parDomaine = {}
-          for (const x of l) { const k = (parDomaine[x.domaine] ||= { fait: 0, total: 0 }); k.total++; if (x.valide) k.fait++ }
+          for (const x of l) { const k = (parDomaine[ongletDomaine(x.domaine)] ||= { fait: 0, total: 0 }); k.total++; if (x.valide) k.fait++ }
           setMes({ fait: l.filter((x) => x.valide).length, total: l.length, parDomaine })
         })
     }
