@@ -23,7 +23,7 @@ export default function App() {
   const [session, setSession] = useState(undefined)
   const [acces, setAcces] = useState(null) // { role, personnelId }
   const loc = useLocation()
-  // Aperçu « comme un SPV » (administrateur uniquement, pour tester l'appli)
+  // Aperçu « comme un SPV » (administrateur et responsable formation, pour tester l'appli)
   const [apercu, setApercu] = useState(() => { try { return localStorage.getItem('apercu') === 'spv' } catch { return false } })
   const basculerApercu = (v) => { setApercu(v); try { v ? localStorage.setItem('apercu', 'spv') : localStorage.removeItem('apercu') } catch { /* rien */ } }
 
@@ -63,7 +63,8 @@ export default function App() {
       </div>
     )
 
-  const enApercu = apercu && acces.role === 'admin' && !!acces.fiche
+  const peutApercu = ['admin', 'resp_formation'].includes(acces.role) && !!acces.fiche
+  const enApercu = apercu && peutApercu
   const vue = enApercu ? { ...acces, role: 'agent', fiche: { ...acces.fiche, statut: 'SPV', formateur: false, chef_agres: false } } : acces
   const d = droits(vue.role, vue.fiche)
   const ctx = { ...vue, d, apercu: enApercu }
@@ -81,7 +82,7 @@ export default function App() {
           </Link>
           {!accueil && <Link to="/" className="topbar-retour"><Icon name="accueil" size={18} /> <span>Accueil</span></Link>}
           <div className="topbar-user">
-            {acces.role === 'admin' && acces.fiche && !enApercu && <button className="topbar-apercu" onClick={() => basculerApercu(true)} title="Voir l'application comme un sapeur-pompier volontaire">Voir comme SPV</button>}
+            {peutApercu && !enApercu && <button className="topbar-apercu" onClick={() => basculerApercu(true)} title="Voir l'application comme un sapeur-pompier volontaire">Voir comme SPV</button>}
             <span className="avatar">{initiales}</span>
             <span className="topbar-nom"><b>{nomAffiche}</b><small>{enApercu ? 'Aperçu SPV' : ROLES[acces.role]}</small></span>
             <button className="topbar-sortie" onClick={() => supabase.auth.signOut()} title="Déconnexion" aria-label="Déconnexion"><Icon name="sortie" size={18} /></button>
