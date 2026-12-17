@@ -147,10 +147,10 @@ if (!r.ok) throw new Error(`Google ${r.status} : ${(await r.text()).slice(0, 200
 return r
 }
 async function lireMensuelles(jeton: string): Promise<unknown[][]> {
-const r = await google(jeton, `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent("'Manœuvres mensuelles'!A2:J")}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`)
+const r = await google(jeton, `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent("'Manœuvres mensuelles'!A2:K")}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`)
 return (await r.json()).values ?? []
 }
-// Onglet « Manœuvres mensuelles » : A Date | B Heure | C Durée | D Thème INC | E Thème TOP | F Thème SAP | G Places | H Formateurs | I Lieu | J Déroulé | K-L inscrits (auto)
+// Onglet « Manœuvres mensuelles » : A Date | B Heure | C Durée | D Thème INC | E Thème TOP | F Thème SAP | G Modules FMPA | H Places | I Formateurs | J Lieu | K Déroulé | L-M inscrits (auto)
 export function themesMensuelle(r: unknown[]): Record<string, string> | null {
 const t: Record<string, string> = {}
 if (txt(r[3])) t.INC = txt(r[3])
@@ -166,7 +166,7 @@ const date = dateIso(r[0])
 return date ? `mensuelle|${date}|${heureTxt(r[1]) ?? '19:00'}` : null
 }
 const LIB_DOM: Record<string, string> = { INC: 'INC', TOP: 'TOP', SUAP: 'SAP' }
-// Recopie dans le Drive (colonnes K-L) le nombre et la liste des inscrits de chaque manœuvre
+// Recopie dans le Drive (colonnes L-M) le nombre et la liste des inscrits de chaque manœuvre
 async function ecrireInscrits(db: SupabaseClient, jeton: string, lignes: unknown[][]): Promise<number> {
 if (!lignes.length) return 0
 const cles = lignes.map((r) => cleMensuelle(r))
@@ -180,15 +180,29 @@ return [l.length, l.map((p) => (p.personnel ? `${p.personnel.nom} ${p.personnel.
 })
 const nb = valeurs.filter((v) => v[0] !== '').length
 while (valeurs.length < 199) valeurs.push(['', ''])
-const plage = encodeURIComponent("'Manœuvres mensuelles'!K2:L200")
+const plage = encodeURIComponent("'Manœuvres mensuelles'!L2:M200")
 const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${plage}?valueInputOption=RAW`, {
 method: 'PUT', headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ values: valeurs }),
 })
 if (!r.ok) throw new Error(`Écriture des inscrits dans le Drive refusée (${r.status}) : ${(await r.text()).slice(0, 150)}`)
 return nb
 }
+// Onglet « Liste modules FMPA » : référence des codes à saisir dans la colonne G des manœuvres mensuelles
+const LIB_DOMAINE: Record<string, string> = { SUAP: 'SAP', INC: 'Incendie', TOP: 'TOP', AUTRE: 'Autre' }
+async function ecrireListeModules(jeton: string, modules: { annee: number; code: string; libelle: string; domaine: string }[]): Promise<number> {
+const an = new Date().getFullYear()
+const l = modules.filter((m) => m.annee >= an - 1).sort((a, b) => b.annee - a.annee || a.domaine.localeCompare(b.domaine) || a.code.localeCompare(b.code))
+const valeurs: (string | number)[][] = l.map((m) => [m.code, LIB_DOMAINE[m.domaine] ?? m.domaine, m.annee, m.libelle])
+while (valeurs.length < 499) valeurs.push(['', '', '', ''])
+const plage = encodeURIComponent("'Liste modules FMPA'!A2:D500")
+const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${plage}?valueInputOption=RAW`, {
+method: 'PUT', headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ values: valeurs.slice(0, 499) }),
+})
+if (!r.ok) throw new Error(`Écriture de la liste des modules FMPA refusée (${r.status}) : ${(await r.text()).slice(0, 150)}`)
+return l.length
+}
 async function lireTableau(jeton: string) {
-const onglets = ['Agents!A2:J', 'Emplois!A2:E', "'Compétences'!A2:D", 'FMPA!A2:G', "'Manœuvres mensuelles'!A2:J"]
+const onglets = ['Agents!A2:J', 'Emplois!A2:E', "'Compétences'!A2:D", 'FMPA!A2:G', "'Manœuvres mensuelles'!A2:K"]
 const q = onglets.map((o) => `ranges=${encodeURIComponent(o)}`).join('&')
 const r = await google(jeton,
 `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values:batchGet?${q}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`)
@@ -460,6 +474,18 @@ if (complets.length === 1) return complets[0].id
 const noms = (tousAgents ?? []).filter((p) => norm(p.nom) === n)
 return noms.length === 1 ? noms[0].id : null
 }
+const { data: tousModules } = await db.from('fmpa_modules').select('id, annee, code, libelle, domaine').eq('actif', true)
+const cleCode = (c: string) => norm(c).replace(/[^a-z0-9]+/g, '')
+const trouverModules = (cellule: string, annee: number, ligne: number) => {
+const out: string[] = []
+for (const x of cellule.split(/[;\n]/).map((y) => y.trim()).filter(Boolean)) {
+const c = cleCode(x.split(/\s+[—–-]\s+/)[0])
+const l = (tousModules ?? []).filter((m) => cleCode(m.code) === c)
+const m = l.find((y) => y.annee === annee) ?? l.sort((u, v) => v.annee - u.annee)[0]
+if (m) { if (!out.includes(m.id)) out.push(m.id) } else erreurs.push(`Manœuvres mensuelles ligne ${ligne} : module FMPA inconnu « ${x} » (voir l'onglet « Liste modules FMPA »)`)
+}
+return out
+}
 const clesVues = new Set<string>()
 let nbMens = 0
 for (const [i, r] of t.mensuelles.entries()) {
@@ -468,19 +494,20 @@ const themes = themesMensuelle(r), cle = cleMensuelle(r)
 if (!themes || !cle) continue
 const date = dateIso(r[0])!, heure = heureTxt(r[1]) ?? '19:00'
 const ids: string[] = []
-for (const x of txt(r[7]).split(/[;,\n]/).map((y) => y.trim()).filter(Boolean)) {
+for (const x of txt(r[8]).split(/[;,\n]/).map((y) => y.trim()).filter(Boolean)) {
 const id = trouverAgent(x)
 if (id) ids.push(id); else erreurs.push(`Manœuvres mensuelles ligne ${i + 2} : formateur introuvable « ${x} »`)
 }
 clesVues.add(cle)
+const mods = trouverModules(txt(r[6]), Number(date.slice(0, 4)), i + 2)
 const doms = Object.keys(themes)
 const theme = doms.length === 1 ? themes[doms[0]] : doms.map((k) => `${LIB_DOM[k]} : ${themes[k]}`).join(' / ')
 const fiche = {
 categorie: 'mensuelle', type: 'MANOEUVRE', source: 'drive', drive_cle: cle,
 titre: `Manœuvre mensuelle — ${theme}`, theme, themes, domaine: doms.length === 1 ? doms[0] : null,
 date_debut: parisIso(date, heure), duree_heures: txt(r[2]) ? Number(String(r[2]).replace(',', '.')) || 3 : 3,
-places_max: txt(r[6]) ? Number(r[6]) || null : null, formateurs: ids, formateur_id: ids[0] ?? null,
-lieu: txt(r[8]) || null, description: txt(r[9]) || null,
+places_max: txt(r[7]) ? Number(r[7]) || null : null, formateurs: ids, formateur_id: ids[0] ?? null,
+modules_fmpa: mods, fmpa_module_id: mods[0] ?? null, lieu: txt(r[9]) || null, description: txt(r[10]) || null,
 }
 const { error } = await db.from('sessions_formation').upsert(fiche, { onConflict: 'drive_cle' })
 if (error) erreurs.push(`Manœuvres mensuelles ligne ${i + 2} : ${error.message}`); else nbMens++
@@ -491,6 +518,7 @@ if (m.participations?.length) erreurs.push(`Manœuvre « ${m.theme} » retirée 
 else await db.from('sessions_formation').delete().eq('id', m.id)
 }
 resume.mensuelles = nbMens
+try { resume.liste_modules = await ecrireListeModules(jeton, tousModules ?? []) } catch (e) { erreurs.push((e as Error).message) }
 try { resume.inscrits_drive = await ecrireInscrits(db, jeton, t.mensuelles) } catch (e) { erreurs.push((e as Error).message) }
 const { pdfs, tableurs } = await inventaireDrive(jeton)
 await importerExtractions(db, jeton, tableurs, erreurs, resume)
