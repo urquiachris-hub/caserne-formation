@@ -23,7 +23,7 @@ export default function App() {
   const [session, setSession] = useState(undefined)
   const [acces, setAcces] = useState(null) // { role, personnelId }
   const loc = useLocation()
-  // Aperçu « comme un SPV » (administrateur et responsable formation, pour tester l'appli)
+  // Aperçu « comme un SPV » (administrateur, responsable formation et encadrement, pour tester l'appli)
   const [apercu, setApercu] = useState(() => { try { return localStorage.getItem('apercu') === 'spv' } catch { return false } })
   const basculerApercu = (v) => { setApercu(v); try { v ? localStorage.setItem('apercu', 'spv') : localStorage.removeItem('apercu') } catch { /* rien */ } }
 
@@ -63,7 +63,7 @@ export default function App() {
       </div>
     )
 
-  const peutApercu = ['admin', 'resp_formation'].includes(acces.role) && !!acces.fiche
+  const peutApercu = ['admin', 'resp_formation', 'encadrement'].includes(acces.role) && !!acces.fiche
   const enApercu = apercu && peutApercu
   const vue = enApercu ? { ...acces, role: 'agent', fiche: { ...acces.fiche, statut: 'SPV', formateur: false, chef_agres: false } } : acces
   const d = droits(vue.role, vue.fiche)
