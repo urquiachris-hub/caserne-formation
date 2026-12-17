@@ -25,3 +25,7 @@ span.cell.ko { background: #fbe9ea; color: #c0272d; }
 .chip { background: #eef1fa; color: var(--marine); padding: 3px 10px; border-radius: 999px; font-size: .85rem; }
 .chip small { color: var(--muted); }
 .choix-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; }
+.topbar-apercu { background: var(--or); color: var(--marine-f); border: 0; font-weight: 700; padding: 6px 12px; border-radius: 999px; font-size: .8rem; }
+.topbar-apercu:hover { background: #ffd54d; }
+.bandeau-apercu { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; background: #fff4d1; color: #5c4300; border-bottom: 1px solid #f2c230; font-size: .9rem; text-align: center; }
+.bandeau-apercu button { background: var(--marine); border-color: var(--marine); padding: 5px 12px; font-size: .85rem; }
