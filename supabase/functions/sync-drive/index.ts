@@ -28,6 +28,8 @@ return d.toISOString().slice(0, 10)
 return null
 }
 export function heureTxt(v: unknown): string | null {
+if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 24) return `${String(v).padStart(2, '0')}:00`
+if (typeof v === 'string' && /^\d{1,2}$/.test(v.trim()) && Number(v) < 24) return `${v.trim().padStart(2, '0')}:00`
 if (typeof v === 'number') { const m = Math.round((v % 1) * 1440); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
 const x = txt(v).match(/^(\d{1,2})[:hH](\d{2})?/)
 return x ? `${x[1].padStart(2, '0')}:${x[2] ?? '00'}` : null
@@ -145,16 +147,26 @@ if (!r.ok) throw new Error(`Google ${r.status} : ${(await r.text()).slice(0, 200
 return r
 }
 async function lireMensuelles(jeton: string): Promise<unknown[][]> {
-const r = await google(jeton, `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent("'Manœuvres mensuelles'!A2:I")}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`)
+const r = await google(jeton, `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent("'Manœuvres mensuelles'!A2:J")}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`)
 return (await r.json()).values ?? []
 }
+// Onglet « Manœuvres mensuelles » : A Date | B Heure | C Durée | D Thème INC | E Thème TOP | F Thème SAP | G Places | H Formateurs | I Lieu | J Déroulé | K-L inscrits (auto)
+export function themesMensuelle(r: unknown[]): Record<string, string> | null {
+const t: Record<string, string> = {}
+if (txt(r[3])) t.INC = txt(r[3])
+if (txt(r[4])) t.TOP = txt(r[4])
+if (txt(r[5])) t.SUAP = txt(r[5])
+const v = Object.values(t)
+if (!v.length || v.some((x) => x.toUpperCase().startsWith('EXEMPLE'))) return null
+return t
+}
 export function cleMensuelle(r: unknown[]): string | null {
-const theme = txt(r[4])
-if (!theme || theme.toUpperCase().startsWith('EXEMPLE')) return null
+if (!themesMensuelle(r)) return null
 const date = dateIso(r[0])
 return date ? `mensuelle|${date}|${heureTxt(r[1]) ?? '19:00'}` : null
 }
-// Recopie dans le Drive (colonnes J-K) le nombre et la liste des inscrits de chaque manœuvre
+const LIB_DOM: Record<string, string> = { INC: 'INC', TOP: 'TOP', SUAP: 'SAP' }
+// Recopie dans le Drive (colonnes K-L) le nombre et la liste des inscrits de chaque manœuvre
 async function ecrireInscrits(db: SupabaseClient, jeton: string, lignes: unknown[][]): Promise<number> {
 if (!lignes.length) return 0
 const cles = lignes.map((r) => cleMensuelle(r))
@@ -168,7 +180,7 @@ return [l.length, l.map((p) => (p.personnel ? `${p.personnel.nom} ${p.personnel.
 })
 const nb = valeurs.filter((v) => v[0] !== '').length
 while (valeurs.length < 199) valeurs.push(['', ''])
-const plage = encodeURIComponent("'Manœuvres mensuelles'!J2:K200")
+const plage = encodeURIComponent("'Manœuvres mensuelles'!K2:L200")
 const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${plage}?valueInputOption=RAW`, {
 method: 'PUT', headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ values: valeurs }),
 })
@@ -176,7 +188,7 @@ if (!r.ok) throw new Error(`Écriture des inscrits dans le Drive refusée (${r.s
 return nb
 }
 async function lireTableau(jeton: string) {
-const onglets = ['Agents!A2:J', 'Emplois!A2:E', "'Compétences'!A2:D", 'FMPA!A2:G', "'Manœuvres mensuelles'!A2:I"]
+const onglets = ['Agents!A2:J', 'Emplois!A2:E', "'Compétences'!A2:D", 'FMPA!A2:G', "'Manœuvres mensuelles'!A2:J"]
 const q = onglets.map((o) => `ranges=${encodeURIComponent(o)}`).join('&')
 const r = await google(jeton,
 `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values:batchGet?${q}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`)
@@ -448,27 +460,27 @@ if (complets.length === 1) return complets[0].id
 const noms = (tousAgents ?? []).filter((p) => norm(p.nom) === n)
 return noms.length === 1 ? noms[0].id : null
 }
-const DOM: Record<string, string> = { SAP: 'SUAP', SUAP: 'SUAP', INC: 'INC', INCENDIE: 'INC', TOP: 'TOP' }
 const clesVues = new Set<string>()
 let nbMens = 0
 for (const [i, r] of t.mensuelles.entries()) {
-const theme = txt(r[4])
-if (!theme || theme.toUpperCase().startsWith('EXEMPLE')) continue
-const date = dateIso(r[0]), heure = heureTxt(r[1]) ?? '19:00'
-if (!date) { erreurs.push(`Manœuvres mensuelles ligne ${i + 2} : date manquante ou invalide`); continue }
+// une ligne ne devient une manœuvre qu'avec une date et au moins un thème
+const themes = themesMensuelle(r), cle = cleMensuelle(r)
+if (!themes || !cle) continue
+const date = dateIso(r[0])!, heure = heureTxt(r[1]) ?? '19:00'
 const ids: string[] = []
-for (const x of txt(r[6]).split(/[;,\n]/).map((y) => y.trim()).filter(Boolean)) {
+for (const x of txt(r[7]).split(/[;,\n]/).map((y) => y.trim()).filter(Boolean)) {
 const id = trouverAgent(x)
 if (id) ids.push(id); else erreurs.push(`Manœuvres mensuelles ligne ${i + 2} : formateur introuvable « ${x} »`)
 }
-const cle = `mensuelle|${date}|${heure}`
 clesVues.add(cle)
+const doms = Object.keys(themes)
+const theme = doms.length === 1 ? themes[doms[0]] : doms.map((k) => `${LIB_DOM[k]} : ${themes[k]}`).join(' / ')
 const fiche = {
 categorie: 'mensuelle', type: 'MANOEUVRE', source: 'drive', drive_cle: cle,
-titre: `Manœuvre mensuelle — ${theme}`, theme, domaine: DOM[txt(r[3]).toUpperCase()] ?? null,
+titre: `Manœuvre mensuelle — ${theme}`, theme, themes, domaine: doms.length === 1 ? doms[0] : null,
 date_debut: parisIso(date, heure), duree_heures: txt(r[2]) ? Number(String(r[2]).replace(',', '.')) || 3 : 3,
-places_max: txt(r[5]) ? Number(r[5]) || null : null, formateurs: ids, formateur_id: ids[0] ?? null,
-lieu: txt(r[7]) || null, description: txt(r[8]) || null,
+places_max: txt(r[6]) ? Number(r[6]) || null : null, formateurs: ids, formateur_id: ids[0] ?? null,
+lieu: txt(r[8]) || null, description: txt(r[9]) || null,
 }
 const { error } = await db.from('sessions_formation').upsert(fiche, { onConflict: 'drive_cle' })
 if (error) erreurs.push(`Manœuvres mensuelles ligne ${i + 2} : ${error.message}`); else nbMens++
