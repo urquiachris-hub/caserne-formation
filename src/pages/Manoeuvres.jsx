@@ -38,13 +38,17 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
   const [err, setErr] = useState(null)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
+  // Domaines concernés : ceux dont un thème est rempli (mensuelle), sinon le domaine de la garde
+  const doms = mensuelle ? ORDRE_ATELIERS.filter((k) => (f.ateliers[k] || '').trim()) : [f.domaine]
+  const clesDoms = doms.join(',')
   useEffect(() => {
+    if (!doms.length) { setModules([]); setDocs([]); return }
     const an = new Date().getFullYear()
-    supabase.from('fmpa_modules').select('id, annee, code, libelle').eq('actif', true).eq('domaine', f.domaine).in('annee', [an, an + 1])
-      .order('code').then(({ data }) => setModules(data || []))
-    supabase.from('documents').select('id, titre, theme, rubrique').eq('categorie', f.domaine).eq('actif', true)
-      .order('rubrique', { ascending: false }).order('titre').then(({ data }) => setDocs(data || []))
-  }, [f.domaine])
+    supabase.from('fmpa_modules').select('id, annee, code, libelle, domaine').eq('actif', true).in('domaine', doms).in('annee', [an, an + 1])
+      .order('domaine').order('code').then(({ data }) => setModules(data || []))
+    supabase.from('documents').select('id, titre, theme, rubrique, categorie').in('categorie', doms).eq('actif', true)
+      .order('categorie').order('rubrique', { ascending: false }).order('titre').then(({ data }) => setDocs(data || []))
+  }, [clesDoms])
   useEffect(() => {
     supabase.from('v_formateurs').select('id, nom, prenom, grade').order('nom')
       .then(({ data }) => {
@@ -71,12 +75,13 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
       theme = k.length === 1 ? themes[k[0]] : k.map((x) => `${LIB_ATELIER[x] === 'Incendie' ? 'INC' : LIB_ATELIER[x]} : ${themes[x]}`).join(' / ')
     }
     const p = {
-      categorie, type: 'MANOEUVRE', domaine: f.domaine, themes,
+      categorie, type: 'MANOEUVRE', domaine: mensuelle ? (doms.length === 1 ? doms[0] : null) : f.domaine, themes,
       theme, titre: `${CATEGORIES_SESSION[categorie]} — ${theme}`,
       description: f.description || null, lieu: f.lieu || null,
       date_debut: new Date(f.date_debut).toISOString(), duree_heures: Number(f.duree_heures) || 0,
       places_max: f.places_max ? Number(f.places_max) : null,
-      fmpa_module_id: f.fmpa_module_id || null, documents: f.documents,
+      fmpa_module_id: modules.some((m) => m.id === f.fmpa_module_id) ? f.fmpa_module_id : null,
+      documents: f.documents.filter((x) => docs.some((y) => y.id === x)),
       formateurs: f.formateurs || [], formateur_id: (f.formateurs || [])[0] ?? null,
     }
     if (!f.id) p.cree_par = personnelId ?? null
@@ -99,13 +104,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
               </label>
             ))}
           </div>
-          <div className="row">
-            <label>Documents et module FMPA du domaine
-              <select value={f.domaine} onChange={(e) => setF({ ...f, domaine: e.target.value, fmpa_module_id: '', documents: [] })}>
-                {Object.entries(CATEGORIES_DOC).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-          </div>
+          <p className="muted small-print">Remplissez un, deux ou trois thèmes : chaque thème rempli devient un atelier de la même manœuvre. Les documents et modules FMPA proposés ci-dessous suivent les ateliers remplis.</p>
         </>
       ) : (
         <div className="row">
@@ -133,7 +132,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
         <label style={{ flex: 2 }}>Module FMPA validé par la présence (optionnel)
           <select value={f.fmpa_module_id ?? ''} onChange={set('fmpa_module_id')}>
             <option value="">— aucun —</option>
-            {modules.map((m) => <option key={m.id} value={m.id}>{m.annee} · {m.code} — {m.libelle}</option>)}
+            {modules.map((m) => <option key={m.id} value={m.id}>{doms.length > 1 ? `${CATEGORIES_DOC[m.domaine]} · ` : ''}{m.annee} · {m.code} — {m.libelle}</option>)}
           </select>
         </label>
       </div>
@@ -144,7 +143,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
           {docs.map((d) => (
             <label key={d.id} className="check">
               <input type="checkbox" checked={f.documents.includes(d.id)} onChange={() => basculer(d.id)} />
-              {d.rubrique === 'manoeuvre' ? '🧯 ' : '📄 '}{d.titre}{d.theme ? <small className="muted"> · {d.theme}</small> : null}
+              {doms.length > 1 && <span className={`badge at-${d.categorie.toLowerCase()}`} style={{ marginRight: 6 }}>{CATEGORIES_DOC[d.categorie]}</span>}{d.rubrique === 'manoeuvre' ? '🧯 ' : '📄 '}{d.titre}{d.theme ? <small className="muted"> · {d.theme}</small> : null}
             </label>
           ))}
         </fieldset>

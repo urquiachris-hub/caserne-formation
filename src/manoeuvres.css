@@ -43,3 +43,6 @@ span.cell.ko { background: #fbe9ea; color: #c0272d; }
 .ateliers.compact .at-pastille { min-width: 0; font-size: 11px; padding: 1px 6px; }
 .ateliers.compact .at-theme { font-weight: 500; font-size: 13px; }
 .themes-mensuelle { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.badge.at-suap { background: #c62828; color: #fff; }
+.badge.at-inc { background: #e65100; color: #fff; }
+.badge.at-top { background: #1a2b4c; color: #fff; }
