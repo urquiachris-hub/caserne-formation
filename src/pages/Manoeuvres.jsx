@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
-import { CATEGORIES_DOC, CATEGORIES_SESSION, fmtDateTime } from '../lib'
+import { CATEGORIES_DOC, LIB_CATEGORIE, CATEGORIES_SESSION, groupeDomaine, fmtDateTime } from '../lib'
 import Icon from '../icons'
 import Ateliers, { ORDRE_ATELIERS, LIB_ATELIER, titreManoeuvre } from '../ateliers'
 
@@ -27,7 +27,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
   const [f, setF] = useState({
     theme: '', titre: '', description: '', lieu: 'CIS Ornano', duree_heures: categorie === 'mensuelle' ? 3 : 1,
     places_max: '', fmpa_module_id: '', documents: [],
-    domaine: domaine ?? 'INC', ...initial, date_debut: toLocal(initial.date_debut),
+    domaine: domaine ?? 'TOP', ...initial, date_debut: toLocal(initial.date_debut),
     formateurs: initial.formateurs?.length ? initial.formateurs : initial.formateur_id ? [initial.formateur_id] : [],
     ateliers: initial.themes || (initial.theme && initial.domaine ? { [initial.domaine]: initial.theme } : {}),
     modules_fmpa: initial.modules_fmpa?.length ? initial.modules_fmpa : initial.fmpa_module_id ? [initial.fmpa_module_id] : [],
@@ -40,7 +40,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   // Domaines concernés : ceux dont un thème est rempli (mensuelle), sinon le domaine de la garde
-  const doms = mensuelle ? ORDRE_ATELIERS.filter((k) => (f.ateliers[k] || '').trim()) : [f.domaine]
+  const doms = mensuelle ? ORDRE_ATELIERS.filter((k) => (f.ateliers[k] || '').trim()) : groupeDomaine(f.domaine)
   const clesDoms = doms.join(',')
   useEffect(() => {
     if (!doms.length) { setModules([]); setDocs([]); return }
@@ -141,7 +141,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
             {modules.map((m) => (
               <label key={m.id} className="check">
                 <input type="checkbox" checked={(f.modules_fmpa || []).includes(m.id)} onChange={() => basculerModule(m.id)} />
-                {doms.length > 1 && <span className={`badge at-${m.domaine.toLowerCase()}`} style={{ marginRight: 6 }}>{CATEGORIES_DOC[m.domaine]}</span>}{m.code}<small className="muted"> · {m.annee}</small>
+                {mensuelle && doms.length > 1 && <span className={`badge at-${m.domaine.toLowerCase()}`} style={{ marginRight: 6 }}>{LIB_CATEGORIE[m.domaine]}</span>}{m.code}<small className="muted"> · {m.annee}</small>
               </label>
             ))}
           </div>
@@ -154,7 +154,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
           {docs.map((d) => (
             <label key={d.id} className="check">
               <input type="checkbox" checked={f.documents.includes(d.id)} onChange={() => basculer(d.id)} />
-              {doms.length > 1 && <span className={`badge at-${d.categorie.toLowerCase()}`} style={{ marginRight: 6 }}>{CATEGORIES_DOC[d.categorie]}</span>}{d.rubrique === 'manoeuvre' ? '🧯 ' : '📄 '}{d.titre}{d.theme ? <small className="muted"> · {d.theme}</small> : null}
+              {doms.length > 1 && <span className={`badge at-${d.categorie.toLowerCase()}`} style={{ marginRight: 6 }}>{LIB_CATEGORIE[d.categorie]}</span>}{d.rubrique === 'manoeuvre' ? '🧯 ' : '📄 '}{d.titre}{d.theme ? <small className="muted"> · {d.theme}</small> : null}
             </label>
           ))}
         </fieldset>
@@ -183,7 +183,7 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
     let req = supabase.from('sessions_formation')
       .select('*, fmpa_modules!sessions_formation_fmpa_module_id_fkey(code), participations(personnel_id, statut, personnel(nom, prenom, grade, statut))')
       .eq('categorie', categorie)
-    if (domaine) req = req.eq('domaine', domaine)
+    if (domaine) req = req.in('domaine', groupeDomaine(domaine))
     req = periode === 'avenir' ? req.gte('date_debut', now).order('date_debut') : req.lt('date_debut', now).order('date_debut', { ascending: false }).limit(30)
     const { data, error } = await req
     if (error) return setMsg({ type: 'ko', text: error.message })

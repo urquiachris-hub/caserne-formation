@@ -3,7 +3,7 @@ import { Link, useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { SessionForm } from './Planning'
 import { useAuth } from '../auth'
-import { TYPES_SESSION, STATUTS_PART, CATEGORIES_SESSION, CATEGORIES_DOC, fmtDateTime, toLocalInput, exportCSV } from '../lib'
+import { TYPES_SESSION, STATUTS_PART, CATEGORIES_SESSION, CATEGORIES_DOC, ongletDomaine, fmtDateTime, toLocalInput, exportCSV } from '../lib'
 import { ManoeuvreForm, ouvrirDocument } from './Manoeuvres'
 import Ateliers, { titreManoeuvre } from '../ateliers'
 
@@ -102,14 +102,14 @@ export default function SessionDetail() {
   const appel = gerer || (personnelId && (s.formateur_id === personnelId || (s.formateurs || []).includes(personnelId)))
   const idsFormateurs = s.formateurs?.length ? s.formateurs : s.formateur_id ? [s.formateur_id] : []
   const nomsFormateurs = idsFormateurs.map((x) => noms[x]).filter(Boolean).map((x) => `${x.grade ?? ''} ${x.nom.toUpperCase()} ${x.prenom}`.trim())
-  const retour = s.categorie === 'mensuelle' ? '/mensuelle' : s.categorie === 'garde' && s.domaine ? `/d/${s.domaine}/manoeuvres` : '/planning'
+  const retour = s.categorie === 'mensuelle' ? '/mensuelle' : s.categorie === 'garde' && s.domaine ? `/d/${ongletDomaine(s.domaine)}/manoeuvres` : '/planning'
   const moi = parts.find((p) => p.personnel_id === personnelId)
   const dispo = agents.filter((a) => !parts.some((p) => p.personnel_id === a.id))
   const passee = new Date(s.date_debut) < new Date()
 
   return (
     <>
-      <p><Link to={retour}>← {s.categorie === 'mensuelle' ? 'Manœuvre mensuelle' : s.categorie === 'garde' ? `Manœuvres ${CATEGORIES_DOC[s.domaine] ?? ''}` : 'Planning'}</Link></p>
+      <p><Link to={retour}>← {s.categorie === 'mensuelle' ? 'Manœuvre mensuelle' : s.categorie === 'garde' ? `Manœuvres ${CATEGORIES_DOC[ongletDomaine(s.domaine)] ?? ''}` : 'Planning'}</Link></p>
       <div className="page-head">
         <h1>{s.categorie === 'mensuelle' ? titreManoeuvre(s) : manoeuvre ? s.theme || s.titre : s.titre}</h1>
         <div className="actions">
@@ -134,7 +134,7 @@ export default function SessionDetail() {
       ) : (
         <div className="card infos">
           <span><b>Type</b> {manoeuvre ? CATEGORIES_SESSION[s.categorie] : TYPES_SESSION[s.type]}</span>
-          {s.categorie !== 'mensuelle' && s.domaine && <span><b>Domaine</b> {CATEGORIES_DOC[s.domaine]}</span>}
+          {s.categorie !== 'mensuelle' && s.domaine && <span><b>Domaine</b> {CATEGORIES_DOC[ongletDomaine(s.domaine)]}</span>}
           {s.categorie !== 'mensuelle' && s.theme && <span><b>Thème</b> {s.theme}</span>}
           <span><b>Début</b> {fmtDateTime(s.date_debut)}</span>
           {s.date_fin && <span><b>Fin</b> {fmtDateTime(s.date_fin)}</span>}
