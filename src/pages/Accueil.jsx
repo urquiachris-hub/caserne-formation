@@ -4,6 +4,7 @@ import { supabase } from '../supabase'
 import { useAuth, ROLES } from '../auth'
 import { CATEGORIES_DOC, fmtDateTime, pct } from '../lib'
 import Icon from '../icons'
+import Ateliers, { titreManoeuvre } from '../ateliers'
 
 const DOMAINES = [
   { code: 'SUAP', icone: 'sap', classe: 'dom-sap', texte: 'Secours à personne' },
@@ -58,7 +59,7 @@ export default function Accueil() {
       supabase.from('v_fmpa_suivi').select('valide').eq('annee', annee)
         .then(({ data }) => setCentre({ fait: (data || []).filter((x) => x.valide).length, total: (data || []).length }))
     }
-    if (d.mensuelle) supabase.from('sessions_formation').select('id, theme, titre, date_debut, places_max, domaine, participations(personnel_id, statut)')
+    if (d.mensuelle) supabase.from('sessions_formation').select('id, theme, themes, titre, date_debut, places_max, domaine, participations(personnel_id, statut)')
       .eq('categorie', 'mensuelle').gte('date_debut', now).order('date_debut').limit(1)
       .then(({ data }) => setMensuelle(data?.[0] ?? null))
     supabase.from('sessions_formation').select('id', { count: 'exact', head: true })
@@ -102,7 +103,8 @@ export default function Accueil() {
           <span>
             <small>Prochaine manœuvre mensuelle</small>
             {mensuelle === undefined ? <b>…</b> : mensuelle ? <>
-              <b>{mensuelle.theme || mensuelle.titre}</b>
+              <b>{titreManoeuvre(mensuelle)}</b>
+              <Ateliers s={mensuelle} compact />
               <em>{fmtDateTime(mensuelle.date_debut)} · {inscrits}{mensuelle.places_max ? ` / ${mensuelle.places_max}` : ''} inscrit{inscrits > 1 ? 's' : ''}
                 {d.spv && (moiInscrit ? ' · vous êtes inscrit' : ' · inscrivez-vous')}</em>
             </> : <><b>Aucune programmée</b><em>{d.manoeuvres ? 'Créez la prochaine' : 'À venir'}</em></>}

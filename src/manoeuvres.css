@@ -29,3 +29,17 @@ span.cell.ko { background: #fbe9ea; color: #c0272d; }
 .topbar-apercu:hover { background: #ffd54d; }
 .bandeau-apercu { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; background: #fff4d1; color: #5c4300; border-bottom: 1px solid #f2c230; font-size: .9rem; text-align: center; }
 .bandeau-apercu button { background: var(--marine); border-color: var(--marine); padding: 5px 12px; font-size: .85rem; }
+
+/* Ateliers des manœuvres mensuelles */
+.ateliers { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ateliers .atelier { display: flex; align-items: baseline; gap: 10px; padding: 6px 10px; border-radius: 8px; border-left: 4px solid var(--at, #888); background: color-mix(in srgb, var(--at, #888) 8%, transparent); }
+.ateliers .at-pastille { flex: none; min-width: 72px; text-align: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--at, #888); border-radius: 999px; padding: 2px 8px; }
+.ateliers .at-theme { font-weight: 600; }
+.ateliers .at-suap { --at: #c62828; }
+.ateliers .at-inc { --at: #e65100; }
+.ateliers .at-top { --at: #1a2b4c; }
+.ateliers.compact { gap: 3px; margin: 4px 0 0; }
+.ateliers.compact .atelier { padding: 2px 0; border: 0; background: none; gap: 6px; }
+.ateliers.compact .at-pastille { min-width: 0; font-size: 11px; padding: 1px 6px; }
+.ateliers.compact .at-theme { font-weight: 500; font-size: 13px; }
+.themes-mensuelle { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
