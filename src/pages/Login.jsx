@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { supabase } from '../supabase'
 import { LOGO } from '../logo'
 
-// Connexion sans mot de passe : un mail contient un lien ET un code.
-// Le lien ne marche que dans le navigateur qui l'a demandé (sécurité PKCE) ;
-// le code, lui, se tape dans n'importe quel navigateur (iPhone, Gmail, Outlook…).
+// Connexion sans mot de passe : le mail ne contient qu'un code à 6 chiffres.
+// (Un lien ne marchait que dans le navigateur qui l'avait demandé, et cliquer dessus ailleurs
+// grillait aussi le code. Le code, lui, se tape dans n'importe quel navigateur.)
 export default function Login() {
   const lienEchoue = /[?&]code=/.test(window.location.search) || /error_description=/.test(window.location.hash + window.location.search)
   const [email, setEmail] = useState(() => { try { return localStorage.getItem('dernier_email') || '' } catch { return '' } })
@@ -36,7 +36,7 @@ export default function Login() {
     } else {
       try { localStorage.setItem('dernier_email', adresse) } catch { /* rien */ }
       setEtape('code'); setCode('')
-      setMsg({ type: 'ok', text: `Mail envoyé à ${adresse}. Tapez ici le code qu'il contient (ou cliquez sur le lien si vous êtes dans ce même navigateur).` })
+      setMsg({ type: 'ok', text: `Mail envoyé à ${adresse}. Tapez ici le code à 6 chiffres qu'il contient. Gardez cette page ouverte.` })
     }
     setBusy(false)
   }
