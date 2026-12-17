@@ -4,6 +4,7 @@ import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { CATEGORIES_DOC, CATEGORIES_SESSION, fmtDateTime } from '../lib'
 import Icon from '../icons'
+import Ateliers, { ORDRE_ATELIERS, LIB_ATELIER, titreManoeuvre } from '../ateliers'
 
 export async function ouvrirDocument(doc, setMsg) {
   const { data, error } = await supabase.storage.from('referentiels').createSignedUrl(doc.fichier_path, 3600)
@@ -28,7 +29,9 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
     places_max: '', fmpa_module_id: '', documents: [],
     domaine: domaine ?? 'INC', ...initial, date_debut: toLocal(initial.date_debut),
     formateurs: initial.formateurs?.length ? initial.formateurs : initial.formateur_id ? [initial.formateur_id] : [],
+    ateliers: initial.themes || (initial.theme && initial.domaine ? { [initial.domaine]: initial.theme } : {}),
   })
+  const mensuelle = categorie === 'mensuelle'
   const [modules, setModules] = useState([])
   const [docs, setDocs] = useState([])
   const [formateurs, setFormateurs] = useState([])
@@ -60,9 +63,16 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
   async function save(e) {
     e.preventDefault()
     setErr(null)
+    let theme = f.theme.trim(), themes = null
+    if (mensuelle) {
+      themes = Object.fromEntries(ORDRE_ATELIERS.map((k) => [k, (f.ateliers[k] || '').trim()]).filter(([, v]) => v))
+      const k = Object.keys(themes)
+      if (!k.length) return setErr('Renseignez au moins un thème (INC, TOP ou SAP).')
+      theme = k.length === 1 ? themes[k[0]] : k.map((x) => `${LIB_ATELIER[x] === 'Incendie' ? 'INC' : LIB_ATELIER[x]} : ${themes[x]}`).join(' / ')
+    }
     const p = {
-      categorie, type: 'MANOEUVRE', domaine: f.domaine,
-      theme: f.theme.trim(), titre: f.titre.trim() || `${CATEGORIES_SESSION[categorie]} — ${f.theme.trim()}`,
+      categorie, type: 'MANOEUVRE', domaine: f.domaine, themes,
+      theme, titre: `${CATEGORIES_SESSION[categorie]} — ${theme}`,
       description: f.description || null, lieu: f.lieu || null,
       date_debut: new Date(f.date_debut).toISOString(), duree_heures: Number(f.duree_heures) || 0,
       places_max: f.places_max ? Number(f.places_max) : null,
@@ -80,16 +90,28 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
   return (
     <form className="card form" onSubmit={save}>
       <h2>{f.id ? 'Modifier' : 'Nouvelle'} {CATEGORIES_SESSION[categorie].toLowerCase()}</h2>
-      <div className="row">
-        <label style={{ flex: 2 }}>Thème de la manœuvre<input value={f.theme} onChange={set('theme')} required placeholder="ex. Établissement LDV sur colonne sèche" /></label>
-        {categorie === 'mensuelle' && (
-          <label>Domaine
-            <select value={f.domaine} onChange={(e) => setF({ ...f, domaine: e.target.value, fmpa_module_id: '', documents: [] })}>
-              {Object.entries(CATEGORIES_DOC).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </label>
-        )}
-      </div>
+      {mensuelle ? (
+        <>
+          <div className="themes-mensuelle">
+            {ORDRE_ATELIERS.map((k) => (
+              <label key={k}>Thème {LIB_ATELIER[k] === 'Incendie' ? 'INC' : LIB_ATELIER[k]}
+                <input value={f.ateliers[k] || ''} onChange={(e) => setF({ ...f, ateliers: { ...f.ateliers, [k]: e.target.value } })} placeholder="laisser vide si pas d'atelier" />
+              </label>
+            ))}
+          </div>
+          <div className="row">
+            <label>Documents et module FMPA du domaine
+              <select value={f.domaine} onChange={(e) => setF({ ...f, domaine: e.target.value, fmpa_module_id: '', documents: [] })}>
+                {Object.entries(CATEGORIES_DOC).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+          </div>
+        </>
+      ) : (
+        <div className="row">
+          <label style={{ flex: 2 }}>Thème de la manœuvre<input value={f.theme} onChange={set('theme')} required placeholder="ex. Établissement LDV sur colonne sèche" /></label>
+        </div>
+      )}
       <div className="row">
         <label>Date et heure<input type="datetime-local" value={f.date_debut} onChange={set('date_debut')} required /></label>
         <label>Durée (h)<input type="number" step="0.25" min="0" value={f.duree_heures} onChange={set('duree_heures')} /></label>
@@ -171,7 +193,7 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
     setMsg(null)
     const { error } = await supabase.rpc('inscription_mensuelle', { p_session: s.id, p_inscrire: inscrire })
     if (error) setMsg({ type: 'ko', text: error.message })
-    else setMsg({ type: 'ok', text: inscrire ? `Inscription enregistrée : ${s.theme || s.titre}.` : 'Désinscription enregistrée.' })
+    else setMsg({ type: 'ok', text: inscrire ? `Inscription enregistrée : ${titreManoeuvre(s)}.` : 'Désinscription enregistrée.' })
     load()
   }
 
@@ -199,10 +221,10 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
               <div className="man" key={s.id}>
                 <div style={{ flex: 1, minWidth: 240 }}>
                   <div className="date">{fmtDateTime(s.date_debut)} · {s.duree_heures} h{s.lieu ? ` · ${s.lieu}` : ''}
-                    {categorie === 'mensuelle' && s.domaine && <span className="badge" style={{ marginLeft: 8 }}>{CATEGORIES_DOC[s.domaine]}</span>}
                     {s.fmpa_modules && <span className="badge ok" style={{ marginLeft: 6 }}>FMPA {s.fmpa_modules.code}</span>}
                   </div>
-                  <h3>{s.theme || s.titre}</h3>
+                  <h3>{categorie === 'mensuelle' ? titreManoeuvre(s) : s.theme || s.titre}</h3>
+                  {categorie === 'mensuelle' && <Ateliers s={s} />}
                   {s.description && <p style={{ margin: '4px 0', whiteSpace: 'pre-line' }}>{s.description}</p>}
                   {(s.documents || []).filter((id) => docs[id]).length > 0 && (
                     <div className="small-print">À consulter : {(s.documents || []).filter((id) => docs[id]).map((id) => (

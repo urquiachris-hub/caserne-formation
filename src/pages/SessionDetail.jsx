@@ -5,6 +5,7 @@ import { SessionForm } from './Planning'
 import { useAuth } from '../auth'
 import { TYPES_SESSION, STATUTS_PART, CATEGORIES_SESSION, CATEGORIES_DOC, fmtDateTime, toLocalInput, exportCSV } from '../lib'
 import { ManoeuvreForm, ouvrirDocument } from './Manoeuvres'
+import Ateliers, { titreManoeuvre } from '../ateliers'
 
 export default function SessionDetail() {
   const { id } = useParams()
@@ -105,7 +106,7 @@ export default function SessionDetail() {
     <>
       <p><Link to={retour}>← {s.categorie === 'mensuelle' ? 'Manœuvre mensuelle' : s.categorie === 'garde' ? `Manœuvres ${CATEGORIES_DOC[s.domaine] ?? ''}` : 'Planning'}</Link></p>
       <div className="page-head">
-        <h1>{manoeuvre ? s.theme || s.titre : s.titre}</h1>
+        <h1>{s.categorie === 'mensuelle' ? titreManoeuvre(s) : manoeuvre ? s.theme || s.titre : s.titre}</h1>
         <div className="actions">
           {gerer && <button className="ghost" onClick={() => setEdit(!edit)}>Modifier</button>}
           {appel && <button className="ghost" onClick={() => exportCSV(`emargement-${s.date_debut.slice(0, 10)}.csv`,
@@ -113,6 +114,7 @@ export default function SessionDetail() {
           {gerer && <button className="ghost danger" onClick={supprimer}>Supprimer</button>}
         </div>
       </div>
+      {s.categorie === 'mensuelle' && !edit && <div className="card"><h2>Ateliers</h2><Ateliers s={s} /></div>}
       {s.categorie === 'mensuelle' && d.spv && new Date(s.date_debut) > new Date() && (
         <div className="alert ok">
           {moi ? <>Vous êtes inscrit. <button className="link danger" onClick={() => inscriptionSpv(false)}>Se désinscrire</button></>
@@ -127,8 +129,8 @@ export default function SessionDetail() {
       ) : (
         <div className="card infos">
           <span><b>Type</b> {manoeuvre ? CATEGORIES_SESSION[s.categorie] : TYPES_SESSION[s.type]}</span>
-          {s.domaine && <span><b>Domaine</b> {CATEGORIES_DOC[s.domaine]}</span>}
-          {s.theme && <span><b>Thème</b> {s.theme}</span>}
+          {s.categorie !== 'mensuelle' && s.domaine && <span><b>Domaine</b> {CATEGORIES_DOC[s.domaine]}</span>}
+          {s.categorie !== 'mensuelle' && s.theme && <span><b>Thème</b> {s.theme}</span>}
           <span><b>Début</b> {fmtDateTime(s.date_debut)}</span>
           {s.date_fin && <span><b>Fin</b> {fmtDateTime(s.date_fin)}</span>}
           <span><b>Durée</b> {s.duree_heures} h</span>
