@@ -30,6 +30,7 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
     domaine: domaine ?? 'INC', ...initial, date_debut: toLocal(initial.date_debut),
     formateurs: initial.formateurs?.length ? initial.formateurs : initial.formateur_id ? [initial.formateur_id] : [],
     ateliers: initial.themes || (initial.theme && initial.domaine ? { [initial.domaine]: initial.theme } : {}),
+    modules_fmpa: initial.modules_fmpa?.length ? initial.modules_fmpa : initial.fmpa_module_id ? [initial.fmpa_module_id] : [],
   })
   const mensuelle = categorie === 'mensuelle'
   const [modules, setModules] = useState([])
@@ -59,6 +60,10 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
   }, [])
 
   const basculer = (id) => setF({ ...f, documents: f.documents.includes(id) ? f.documents.filter((x) => x !== id) : [...f.documents, id] })
+  const basculerModule = (id) => {
+    const l = f.modules_fmpa || []
+    setF({ ...f, modules_fmpa: l.includes(id) ? l.filter((x) => x !== id) : [...l, id] })
+  }
   const basculerFormateur = (id) => {
     const l = f.formateurs || []
     setF({ ...f, formateurs: l.includes(id) ? l.filter((x) => x !== id) : [...l, id] })
@@ -80,7 +85,8 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
       description: f.description || null, lieu: f.lieu || null,
       date_debut: new Date(f.date_debut).toISOString(), duree_heures: Number(f.duree_heures) || 0,
       places_max: f.places_max ? Number(f.places_max) : null,
-      fmpa_module_id: modules.some((m) => m.id === f.fmpa_module_id) ? f.fmpa_module_id : null,
+      modules_fmpa: (f.modules_fmpa || []).filter((x) => modules.some((m) => m.id === x)),
+      fmpa_module_id: (f.modules_fmpa || []).find((x) => modules.some((m) => m.id === x)) ?? null,
       documents: f.documents.filter((x) => docs.some((y) => y.id === x)),
       formateurs: f.formateurs || [], formateur_id: (f.formateurs || [])[0] ?? null,
     }
@@ -128,14 +134,19 @@ export function ManoeuvreForm({ initial = {}, categorie, domaine, onSaved, onCan
           ))}
         </div>
       </fieldset>
-      <div className="row">
-        <label style={{ flex: 2 }}>Module FMPA validé par la présence (optionnel)
-          <select value={f.fmpa_module_id ?? ''} onChange={set('fmpa_module_id')}>
-            <option value="">— aucun —</option>
-            {modules.map((m) => <option key={m.id} value={m.id}>{doms.length > 1 ? `${CATEGORIES_DOC[m.domaine]} · ` : ''}{m.annee} · {m.code} — {m.libelle}</option>)}
-          </select>
-        </label>
-      </div>
+      <fieldset className="docs-choix">
+        <legend>Modules FMPA validés par la présence ({(f.modules_fmpa || []).filter((x) => modules.some((m) => m.id === x)).length}) — optionnel, autant que nécessaire</legend>
+        {modules.length === 0 ? <span className="muted small-print">{mensuelle && !doms.length ? 'Remplissez au moins un thème pour voir les modules.' : 'Aucun module FMPA actif pour ce domaine.'}</span> : (
+          <div className="choix-grille">
+            {modules.map((m) => (
+              <label key={m.id} className="check">
+                <input type="checkbox" checked={(f.modules_fmpa || []).includes(m.id)} onChange={() => basculerModule(m.id)} />
+                {doms.length > 1 && <span className={`badge at-${m.domaine.toLowerCase()}`} style={{ marginRight: 6 }}>{CATEGORIES_DOC[m.domaine]}</span>}{m.code}<small className="muted"> · {m.annee}</small>
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
       <label>Déroulé / objectifs<textarea rows="3" value={f.description ?? ''} onChange={set('description')} /></label>
       {docs.length > 0 && (
         <fieldset className="docs-choix">
@@ -163,6 +174,7 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
   const [liste, setListe] = useState(null)
   const [docs, setDocs] = useState({})
   const [noms, setNoms] = useState({})
+  const [codes, setCodes] = useState({})
   const [ajout, setAjout] = useState(false)
   const [msg, setMsg] = useState(null)
 
@@ -180,6 +192,11 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
     if (ids.length) {
       const { data: dd } = await supabase.from('documents').select('id, titre, fichier_path').in('id', ids)
       setDocs(Object.fromEntries((dd || []).map((x) => [x.id, x])))
+    }
+    const mids = [...new Set((data || []).flatMap((s) => s.modules_fmpa || []))]
+    if (mids.length) {
+      const { data: mm } = await supabase.from('fmpa_modules').select('id, code').in('id', mids)
+      setCodes(Object.fromEntries((mm || []).map((x) => [x.id, x.code])))
     }
   }
   useEffect(() => { load() }, [categorie, domaine, periode])
@@ -220,7 +237,7 @@ export function ListeManoeuvres({ categorie, domaine = null }) {
               <div className="man" key={s.id}>
                 <div style={{ flex: 1, minWidth: 240 }}>
                   <div className="date">{fmtDateTime(s.date_debut)} · {s.duree_heures} h{s.lieu ? ` · ${s.lieu}` : ''}
-                    {s.fmpa_modules && <span className="badge ok" style={{ marginLeft: 6 }}>FMPA {s.fmpa_modules.code}</span>}
+                    {(s.modules_fmpa || []).filter((x) => codes[x]).map((x) => <span key={x} className="badge ok" style={{ marginLeft: 6 }}>FMPA {codes[x]}</span>)}
                   </div>
                   <h3>{categorie === 'mensuelle' ? titreManoeuvre(s) : s.theme || s.titre}</h3>
                   {categorie === 'mensuelle' && <Ateliers s={s} />}
