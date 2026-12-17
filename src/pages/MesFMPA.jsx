@@ -44,8 +44,8 @@ export function FmpaAgent({ personnelId, monEspace = false, domaine = null, emba
     setAgent(a.data); setLignes(l.data || [])
     const restants = (l.data || []).filter((x) => !x.valide).map((x) => x.module_id)
     if (restants.length) {
-      const { data } = await supabase.from('sessions_formation').select('id, titre, date_debut, lieu, fmpa_module_id')
-        .in('fmpa_module_id', restants).gte('date_debut', new Date().toISOString()).order('date_debut')
+      const { data } = await supabase.from('sessions_formation').select('id, titre, date_debut, lieu, modules_fmpa')
+        .overlaps('modules_fmpa', restants).gte('date_debut', new Date().toISOString()).order('date_debut')
       setSessions(data || [])
     } else setSessions([])
   }
@@ -124,7 +124,7 @@ export function FmpaAgent({ personnelId, monEspace = false, domaine = null, emba
                     <tr key={s.id}>
                       <td className="nowrap">{fmtDateTime(s.date_debut)}</td>
                       <td><Link to={`/planning/${s.id}`}>{s.titre}</Link></td>
-                      <td><b>{lignes.find((x) => x.module_id === s.fmpa_module_id)?.code}</b></td>
+                      <td><b>{lignes.filter((x) => !x.valide && (s.modules_fmpa || []).includes(x.module_id)).map((x) => x.code).join(', ')}</b></td>
                       <td>{s.lieu || ''}</td>
                     </tr>
                   ))}

@@ -20,6 +20,7 @@ export default function SessionDetail() {
   const [msg, setMsg] = useState(null)
   const [docs, setDocs] = useState([])
   const [noms, setNoms] = useState({})
+  const [mods, setMods] = useState([])
 
   async function load() {
     const [a, b, c, d] = await Promise.all([
@@ -35,6 +36,10 @@ export default function SessionDetail() {
       const { data: dd } = await supabase.from('documents').select('id, titre, fichier_path').in('id', a.data.documents)
       setDocs(dd || [])
     } else setDocs([])
+    if (a.data?.modules_fmpa?.length) {
+      const { data: mm } = await supabase.from('fmpa_modules').select('id, code, libelle').in('id', a.data.modules_fmpa)
+      setMods((mm || []).sort((x, y) => a.data.modules_fmpa.indexOf(x.id) - a.data.modules_fmpa.indexOf(y.id)))
+    } else setMods([])
   }
   useEffect(() => { load() }, [id])
   useEffect(() => {
@@ -134,7 +139,7 @@ export default function SessionDetail() {
           <span><b>Début</b> {fmtDateTime(s.date_debut)}</span>
           {s.date_fin && <span><b>Fin</b> {fmtDateTime(s.date_fin)}</span>}
           <span><b>Durée</b> {s.duree_heures} h</span>
-          <span><b>Module FMPA</b> {s.fmpa_modules ? `${s.fmpa_modules.code} — ${s.fmpa_modules.libelle}` : '—'}</span>
+          <span><b>Module{mods.length > 1 ? 's' : ''} FMPA</b> {mods.length ? mods.map((m) => `${m.code} — ${m.libelle}`).join(' · ') : '—'}</span>
           {s.referentiels && <span><b>Emploi recyclé</b> {s.referentiels.code}</span>}
           <span><b>Lieu</b> {s.lieu || '—'}</span>
           <span><b>Formateur{nomsFormateurs.length > 1 ? 's' : ''}</b> {nomsFormateurs.length ? nomsFormateurs.join(', ') : '—'}</span>
@@ -157,7 +162,7 @@ export default function SessionDetail() {
           </div>}
         </div>
         {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-        {s.fmpa_modules && appel && <p className="muted">Les agents marqués « Présent » ont automatiquement le module {s.fmpa_modules.code} validé.</p>}
+        {mods.length > 0 && appel && <p className="muted">Les agents marqués « Présent » ont automatiquement {mods.length > 1 ? `les modules ${mods.map((m) => m.code).join(', ')} validés` : `le module ${mods[0].code} validé`}.</p>}
         <table>
           <thead><tr><th>Agent</th><th>Présence</th><th>Heures validées</th><th></th></tr></thead>
           <tbody>
