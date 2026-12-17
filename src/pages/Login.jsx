@@ -2,16 +2,25 @@ import { useState } from 'react'
 import { supabase } from '../supabase'
 import { LOGO } from '../logo'
 
+// Connexion sans mot de passe : un mail contient un lien ET un code.
+// Le lien ne marche que dans le navigateur qui l'a demandé (sécurité PKCE) ;
+// le code, lui, se tape dans n'importe quel navigateur (iPhone, Gmail, Outlook…).
 export default function Login() {
-  const [email, setEmail] = useState('')
-  const [msg, setMsg] = useState(null)
+  const lienEchoue = /[?&]code=/.test(window.location.search) || /error_description=/.test(window.location.hash + window.location.search)
+  const [email, setEmail] = useState(() => { try { return localStorage.getItem('dernier_email') || '' } catch { return '' } })
+  const [etape, setEtape] = useState('email') // 'email' | 'code'
+  const [code, setCode] = useState('')
+  const [msg, setMsg] = useState(lienEchoue
+    ? { type: 'ko', text: "Le lien s'est ouvert dans un autre navigateur que celui de la demande. Redemandez un mail et tapez le code qu'il contient : ça marche partout." }
+    : null)
   const [busy, setBusy] = useState(false)
 
-  async function submit(e) {
-    e.preventDefault()
+  async function envoyer(e) {
+    e?.preventDefault()
     setBusy(true); setMsg(null)
+    const adresse = email.trim().toLowerCase()
     const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim().toLowerCase(),
+      email: adresse,
       options: { emailRedirectTo: window.location.origin + window.location.pathname },
     })
     if (error) {
@@ -21,26 +30,50 @@ export default function Login() {
       setMsg({
         type: 'ko',
         text: refus ? "Cette adresse n'est pas autorisée. Contactez l'administrateur."
-          : tropDeDemandes ? 'Trop de demandes. Patientez quelques minutes avant de redemander un lien.'
+          : tropDeDemandes ? 'Trop de demandes. Patientez une minute avant de redemander un mail.'
           : error.message,
       })
     } else {
-      setMsg({ type: 'ok', text: 'Lien de connexion envoyé ! Ouvrez votre boîte mail sur cet appareil et cliquez sur le lien.' })
+      try { localStorage.setItem('dernier_email', adresse) } catch { /* rien */ }
+      setEtape('code'); setCode('')
+      setMsg({ type: 'ok', text: `Mail envoyé à ${adresse}. Tapez ici le code qu'il contient (ou cliquez sur le lien si vous êtes dans ce même navigateur).` })
     }
+    setBusy(false)
+  }
+
+  async function verifier(e) {
+    e.preventDefault()
+    setBusy(true); setMsg(null)
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.replace(/\s/g, ''), type: 'email' })
+    if (error) setMsg({ type: 'ko', text: /expired|invalid/i.test(error.message) ? 'Code incorrect ou expiré. Vérifiez le dernier mail reçu ou redemandez un code.' : error.message })
+    // en cas de succès, l'application s'ouvre d'elle-même (changement de session)
     setBusy(false)
   }
 
   return (
     <div className="center login-page">
       <img src={LOGO} alt="Écusson Ornano" className="login-logo" />
-      <form className="card login" onSubmit={submit}>
-        <h1>Suivi formation</h1>
-        <p className="muted">Saisissez votre adresse email : vous recevrez un lien de connexion (pas de mot de passe).</p>
-        <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
-        {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
-        <button disabled={busy}>{busy ? 'Envoi…' : 'Recevoir le lien de connexion'}</button>
-        <small className="muted">Ouvrez le lien sur le même appareil et le même navigateur que cette page.</small>
-      </form>
+      {etape === 'email' ? (
+        <form className="card login" onSubmit={envoyer}>
+          <h1>Suivi formation</h1>
+          <p className="muted">Saisissez votre adresse email : vous recevrez un code de connexion (pas de mot de passe).</p>
+          <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="email" /></label>
+          {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
+          <button disabled={busy}>{busy ? 'Envoi…' : 'Recevoir mon code'}</button>
+          <button type="button" className="link" onClick={() => { setEtape('code'); setMsg(null) }} disabled={!email}>J'ai déjà un code</button>
+        </form>
+      ) : (
+        <form className="card login" onSubmit={verifier}>
+          <h1>Code de connexion</h1>
+          {msg && <div className={`alert ${msg.type}`}>{msg.text}</div>}
+          <label>Code reçu par mail
+            <input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" autoComplete="one-time-code"
+              pattern="[0-9]{6,10}" maxLength={10} placeholder="123456" required autoFocus style={{ fontSize: '1.4rem', letterSpacing: '.3em', textAlign: 'center' }} />
+          </label>
+          <button disabled={busy || code.length < 6}>{busy ? 'Vérification…' : 'Se connecter'}</button>
+          <small className="muted">Adresse : {email} · <button type="button" className="link" onClick={() => { setEtape('email'); setMsg(null) }}>changer</button> · <button type="button" className="link" onClick={envoyer} disabled={busy}>renvoyer un code</button></small>
+        </form>
+      )}
     </div>
   )
 }
