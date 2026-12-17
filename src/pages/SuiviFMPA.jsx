@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
-import { DOMAINES_FMPA, pct, exportCSV } from '../lib'
+import { DOMAINES_FMPA, groupeDomaine, pct, exportCSV } from '../lib'
 import { Progression, useAnnees } from './MesFMPA'
 
 export default function SuiviFMPA() {
@@ -17,7 +17,7 @@ export default function SuiviFMPA() {
   }, [annee])
 
   if (!lignes) return <p>Chargement…</p>
-  const l = lignes.filter((x) => !domaine || x.domaine === domaine)
+  const l = lignes.filter((x) => !domaine || groupeDomaine(domaine).includes(x.domaine))
   const agents = {}
   for (const x of l) {
     const a = (agents[x.personnel_id] ||= { id: x.personnel_id, nom: x.nom, prenom: x.prenom, grade: x.grade, total: 0, fait: 0, restants: [] })
@@ -41,7 +41,7 @@ export default function SuiviFMPA() {
           </select>
           <select value={domaine} onChange={(e) => setDomaine(e.target.value)} style={{ width: 'auto' }}>
             <option value="">Tous domaines</option>
-            {Object.entries(DOMAINES_FMPA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(DOMAINES_FMPA).filter(([k]) => k !== 'INC').map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <button className="ghost" onClick={() => exportCSV(`suivi-fmpa-${annee}.csv`, liste.map((a) => ({
             Nom: a.nom, Prénom: a.prenom, Grade: a.grade ?? '', Validés: a.fait, Attendus: a.total, '%': pct(a.fait, a.total), 'Restant à valider': a.restants.join(', '),
@@ -88,7 +88,7 @@ export function MatriceFmpa({ domaine }) {
   useEffect(() => {
     setLignes(null)
     supabase.from('v_fmpa_suivi').select('personnel_id, nom, prenom, grade, module_id, code, libelle, valide, date_validation, source_validation')
-      .eq('annee', annee).eq('domaine', domaine).then(({ data }) => setLignes(data || []))
+      .eq('annee', annee).in('domaine', groupeDomaine(domaine)).then(({ data }) => setLignes(data || []))
   }, [annee, domaine])
 
   if (!lignes) return <p>Chargement…</p>

@@ -33,9 +33,12 @@ export function exportCSV(filename, rows) {
   a.click()
 }
 
-// Onglets principaux de l'application (code interne → libellé affiché)
-export const CATEGORIES_DOC = { SUAP: 'SAP', INC: 'Incendie', TOP: 'TOP' }
-export const DOMAINES_FMPA = { SUAP: 'SAP', INC: 'Incendie', TOP: 'TOP', AUTRE: 'Autre' }
+// Onglets de l'appli : SAP et DTO (DTO regroupe l'incendie et les techniques opérationnelles)
+export const CATEGORIES_DOC = { SUAP: 'SAP', TOP: 'DTO' }
+export const LIB_CATEGORIE = { SUAP: 'SAP', INC: 'Incendie', TOP: 'DTO' }
+export const groupeDomaine = (dom) => (dom === 'INC' || dom === 'TOP' ? ['TOP', 'INC'] : [dom])
+export const ongletDomaine = (dom) => (dom === 'INC' ? 'TOP' : dom)
+export const DOMAINES_FMPA = { SUAP: 'SAP', TOP: 'DTO', INC: 'Incendie', AUTRE: 'Autre' }
 export const CATEGORIES_SESSION = { session: 'Session', garde: 'Manœuvre de la garde', mensuelle: 'Manœuvre mensuelle' }
 export const fmtDuree = (min) => (min == null ? '' : `${Math.floor(min / 60) ? Math.floor(min / 60) + ' h ' : ''}${String(min % 60).padStart(2, '0')} min`)
 export const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0)

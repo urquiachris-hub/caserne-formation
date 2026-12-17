@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
-import { CATEGORIES_DOC, fmtDate } from '../lib'
+import { CATEGORIES_DOC, LIB_CATEGORIE, groupeDomaine, fmtDate } from '../lib'
 
 const VIDE = { titre: '', theme: '', description: '', version: '', date_maj: '', ordre: 100, actif: true, visibilite: 'tous' }
 const VISIBILITES = { tous: 'Tous les agents', chefs: "Chefs d'agrès", formateurs: 'Formateurs' }
@@ -10,7 +10,7 @@ function nomFichier(nom) {
   return nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '_')
 }
 
-// Liste des documents d'un domaine (SAP / Incendie / TOP) : référentiels ou fiches de manœuvre
+// Liste des documents d'un onglet (SAP / DTO = incendie + TOP) : référentiels ou fiches de manœuvre
 export default function Documents({ cat, rubrique = 'referentiel' }) {
   const { d } = useAuth()
   const [docs, setDocs] = useState([])
@@ -21,7 +21,7 @@ export default function Documents({ cat, rubrique = 'referentiel' }) {
   const [msg, setMsg] = useState(null)
 
   const load = () =>
-    supabase.from('documents').select('*').eq('categorie', cat).eq('rubrique', rubrique).order('theme').order('ordre').order('titre')
+    supabase.from('documents').select('*').in('categorie', groupeDomaine(cat)).eq('rubrique', rubrique).order('theme').order('ordre').order('titre')
       .then(({ data }) => setDocs(data || []))
   useEffect(() => { load(); setForm(null); setQ('') }, [cat, rubrique])
   const libelle = rubrique === 'manoeuvre' ? 'fiche de manœuvre' : 'référentiel'
@@ -66,7 +66,8 @@ export default function Documents({ cat, rubrique = 'referentiel' }) {
 
   const filtre = docs.filter((x) => `${x.titre} ${x.theme ?? ''} ${x.description ?? ''}`.toLowerCase().includes(q.toLowerCase()))
   const parTheme = {}
-  for (const x of filtre) (parTheme[x.theme || 'Général'] ||= []).push(x)
+  const plusieurs = groupeDomaine(cat).length > 1
+  for (const x of filtre) (parTheme[(plusieurs && x.categorie !== cat ? `${LIB_CATEGORIE[x.categorie]} · ` : '') + (x.theme || 'Général')] ||= []).push(x)
   const themes = [...new Set(docs.map((x) => x.theme).filter(Boolean))]
 
   return (

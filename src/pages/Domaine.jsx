@@ -8,10 +8,11 @@ import { MatriceFmpa } from './SuiviFMPA'
 
 const ONGLETS = { referentiels: 'Référentiels', manoeuvres: 'Manœuvres de la garde', fmpa: 'FMPA' }
 
-// Page d'un domaine : SAP / Incendie / TOP
+// Page d'un domaine : SAP / DTO (incendie + TOP)
 export default function Domaine() {
   const { dom, onglet } = useParams()
   const { d, personnelId } = useAuth()
+  if (dom === 'INC') return <Navigate to={`/d/TOP/${onglet ?? 'referentiels'}`} replace />
   if (!CATEGORIES_DOC[dom]) return <Navigate to="/d/SUAP/referentiels" replace />
   if (!ONGLETS[onglet]) return <Navigate to={`/d/${dom}/referentiels`} replace />
 
