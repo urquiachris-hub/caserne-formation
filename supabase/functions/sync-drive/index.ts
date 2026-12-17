@@ -118,7 +118,7 @@ const maintenant = Math.floor(Date.now() / 1000)
 const entete = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
 const contenu = b64url(JSON.stringify({
 iss: cle.client_email,
-scope: 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets.readonly',
+scope: 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets',
 aud: 'https://oauth2.googleapis.com/token',
 iat: maintenant,
 exp: maintenant + 3600,
@@ -143,6 +143,37 @@ async function google(jeton: string, url: string) {
 const r = await fetch(url, { headers: { Authorization: `Bearer ${jeton}` } })
 if (!r.ok) throw new Error(`Google ${r.status} : ${(await r.text()).slice(0, 200)}`)
 return r
+}
+async function lireMensuelles(jeton: string): Promise<unknown[][]> {
+const r = await google(jeton, `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent("'Manœuvres mensuelles'!A2:I")}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`)
+return (await r.json()).values ?? []
+}
+export function cleMensuelle(r: unknown[]): string | null {
+const theme = txt(r[4])
+if (!theme || theme.toUpperCase().startsWith('EXEMPLE')) return null
+const date = dateIso(r[0])
+return date ? `mensuelle|${date}|${heureTxt(r[1]) ?? '19:00'}` : null
+}
+// Recopie dans le Drive (colonnes J-K) le nombre et la liste des inscrits de chaque manœuvre
+async function ecrireInscrits(db: SupabaseClient, jeton: string, lignes: unknown[][]): Promise<number> {
+if (!lignes.length) return 0
+const cles = lignes.map((r) => cleMensuelle(r))
+const { data } = await db.from('sessions_formation').select('drive_cle, participations(statut, personnel(nom, prenom))').in('drive_cle', cles.filter((c): c is string => !!c))
+const parCle = new Map((data ?? []).map((x) => [x.drive_cle, x]))
+const valeurs = cles.map((c) => {
+const s = c ? parCle.get(c) : null
+if (!s) return ['', '']
+const l = ((s.participations ?? []) as unknown as { statut: string; personnel: { nom: string; prenom: string } | null }[]).filter((p) => p.statut !== 'EXCUSE')
+return [l.length, l.map((p) => (p.personnel ? `${p.personnel.nom} ${p.personnel.prenom}` : '?')).sort().join(', ')]
+})
+const nb = valeurs.filter((v) => v[0] !== '').length
+while (valeurs.length < 199) valeurs.push(['', ''])
+const plage = encodeURIComponent("'Manœuvres mensuelles'!J2:K200")
+const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${plage}?valueInputOption=RAW`, {
+method: 'PUT', headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ values: valeurs }),
+})
+if (!r.ok) throw new Error(`Écriture des inscrits dans le Drive refusée (${r.status}) : ${(await r.text()).slice(0, 150)}`)
+return nb
 }
 async function lireTableau(jeton: string) {
 const onglets = ['Agents!A2:J', 'Emplois!A2:E', "'Compétences'!A2:D", 'FMPA!A2:G', "'Manœuvres mensuelles'!A2:I"]
@@ -448,6 +479,7 @@ if (m.participations?.length) erreurs.push(`Manœuvre « ${m.theme} » retirée 
 else await db.from('sessions_formation').delete().eq('id', m.id)
 }
 resume.mensuelles = nbMens
+try { resume.inscrits_drive = await ecrireInscrits(db, jeton, t.mensuelles) } catch (e) { erreurs.push((e as Error).message) }
 const { pdfs, tableurs } = await inventaireDrive(jeton)
 await importerExtractions(db, jeton, tableurs, erreurs, resume)
 const { data: docs } = await db.from('documents').select('id, drive_file_id, drive_modified, fichier_path').not('drive_file_id', 'is', null)
@@ -502,9 +534,16 @@ if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 let origine = ''
 const secret = req.headers.get('x-sync-secret')
+const corps = await req.json().catch(() => ({})) as { mode?: string }
 if (secret) {
 const { data } = await db.rpc('sync_secret_valide', { p: secret })
 if (data === true) origine = 'nuit'
+if (data === true && corps.mode === 'inscrits') {
+try {
+const jeton = await jetonGoogle()
+return json({ statut: 'ok', inscrits_drive: await ecrireInscrits(db, jeton, await lireMensuelles(jeton)) })
+} catch (e) { return json({ statut: 'erreur', erreur: (e as Error).message }, 500) }
+}
 } else {
 const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
 const { data } = await db.auth.getUser(jwt)
